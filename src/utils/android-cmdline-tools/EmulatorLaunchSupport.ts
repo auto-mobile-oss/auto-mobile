@@ -19,6 +19,7 @@ import type { NetsimInstanceLauncher } from "./NetsimInstanceLauncher";
 export type LaunchFailureCategory =
   | "display_initialization_failed"
   | "hardware_acceleration_unavailable"
+  | "insufficient_disk_space"
   | "kvm_permission_denied"
   | "missing_shared_library";
 

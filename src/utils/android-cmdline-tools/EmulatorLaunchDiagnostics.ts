@@ -11,6 +11,7 @@ import {
   detectArchitecturePanic,
   detectCorruptImage,
   detectDisplayError,
+  detectInsufficientDiskSpace,
   detectSandboxMprotect,
 } from "./emulatorLaunchFailure";
 import { redactAndroidCommandOutput } from "./redactAndroidCommandOutput";
@@ -80,6 +81,13 @@ export function classifyEmulatorExitOutput(combinedOutput: string): ActionableEr
       displayResult.suggestion,
     );
   }
+  const diskResult = detectInsufficientDiskSpace(combinedOutput);
+  if (diskResult.isInsufficient) {
+    return appendCategory(
+      withSuggestion("Emulator failed to start: ", diskResult.message, diskResult.suggestion),
+      "insufficient_disk_space",
+    );
+  }
   const panicResult = detectArchitecturePanic(combinedOutput);
   return panicResult.isPanic
     ? new ActionableError(`Emulator failed to start: ${panicResult.message}`)
@@ -101,8 +109,13 @@ export function formatEarlyExitError(
     category ? `; category=${category}` : "",
     ")",
   ].join("");
+  const disk =
+    category === "insufficient_disk_space" ? detectInsufficientDiskSpace(output) : undefined;
   const sections = [
     header,
+    disk?.isInsufficient
+      ? `Emulator failed to start: ${disk.message}\n\nSuggestion: ${disk.suggestion}`
+      : "",
     output.trim() ? `Diagnostic:\n${output.trim()}` : "",
     accelCheckOutput.trim() ? `emulator -accel-check:\n${accelCheckOutput.trim()}` : "",
   ].filter(Boolean);

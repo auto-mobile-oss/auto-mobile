@@ -7,6 +7,7 @@ import {
   detectCorruptImage,
   detectDeviceIdFromEmulatorOutput,
   detectDisplayError,
+  detectInsufficientDiskSpace,
   detectSandboxMprotect,
   launchFailureCategory,
 } from "../../../src/utils/android-cmdline-tools/emulatorLaunchFailure";
@@ -63,12 +64,36 @@ describe("emulatorLaunchFailure classifiers", () => {
     );
   });
 
+  test("detectInsufficientDiskSpace reports the free and needed space and the AVD path (#18992)", () => {
+    const result = detectInsufficientDiskSpace(fixture("insufficient-disk-space.txt"));
+    expect(result).toEqual({
+      isInsufficient: true,
+      availableMb: 2076,
+      neededMb: 7372.8,
+      avdPath: "/workspaces/avd/hive24.avd",
+      message:
+        "Not enough free disk space for the AVD's userdata partition: 2076.00 MB free at /workspaces/avd/hive24.avd, the emulator needs 7372.80 MB",
+      suggestion:
+        "Free at least 5296.80 MB on the filesystem that holds /workspaces/avd/hive24.avd, or set ANDROID_AVD_HOME to a directory on a filesystem with more free space. The emulator asks for this space whatever disk.dataPartition.size or -partition-size says.",
+    });
+    // The emulator's own preflight line passes before this FATAL; it alone is no failure.
+    expect(
+      detectInsufficientDiskSpace("INFO    |   Checking: hasSufficientDiskSpace").isInsufficient,
+    ).toBe(false);
+    expect(detectInsufficientDiskSpace(fixture("normal-startup.txt"))).toEqual({
+      isInsufficient: false,
+    });
+  });
+
   test("launchFailureCategory and accelerationCheckCategory", () => {
     expect(launchFailureCategory(fixture("missing-shared-library.txt"))).toBe(
       "missing_shared_library",
     );
     expect(launchFailureCategory(fixture("kvm-permission.txt"))).toBe("kvm_permission_denied");
     expect(launchFailureCategory(fixture("acceleration-unavailable.txt"))).toBeUndefined();
+    expect(launchFailureCategory(fixture("insufficient-disk-space.txt"))).toBe(
+      "insufficient_disk_space",
+    );
     expect(accelerationCheckCategory(fixture("kvm-permission.txt"))).toBe("kvm_permission_denied");
     expect(accelerationCheckCategory(fixture("acceleration-unavailable.txt"))).toBe(
       "hardware_acceleration_unavailable",
