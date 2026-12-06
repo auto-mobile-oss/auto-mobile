@@ -1,11 +1,11 @@
 import type { DeviceFrame } from "./deviceFrames";
 import { el, type WebElement } from "./webNodes";
+import type { PrototypeWebViewKey } from "./webPageRuntime";
 
 /**
  * The prototype web page's opt-in 3D device view (#16458, prototype-web-3d.md). CSS 3D transforms
- * only: the shown view stays live DOM, and only compositor transforms change. The runtime is
- * inlined from `toString()` like the page's 2D runtime, so it is self-contained and gets its pure
- * rules as arguments.
+ * only: the shown view stays live DOM, and only compositor transforms change. The page bundle runs
+ * the runtime and hands it its pure rules as arguments, so they are unit-tested on their own.
  */
 
 /** Rotation of the device about its vertical (`yaw`) and horizontal (`pitch`) axes, in degrees. */
@@ -61,7 +61,7 @@ export interface PrototypeWebPose {
 /**
  * The transforms for an orbit and a hinge angle (`setPosture` degrees: 180 flat, 0 shut, above 180
  * folded backwards). The fixed leaf is the start (left or top) side; the moving leaf turns by
- * `180 - hinge` about the hinge line. Self-contained, because the page inlines its `toString()`.
+ * `180 - hinge` about the hinge line.
  */
 export function prototypeWebPose(
   orbit: PrototypeWebOrbit,
@@ -122,6 +122,8 @@ export interface PrototypeWebFold {
   /** The hinge line in portrait; `at` is the hinge's centre as a share of its panel. */
   readonly hinge: PrototypeWebHingeLine;
   readonly postures: readonly PrototypeWebPostureAngle[];
+  /** The posture drawn on the cover panel, whose view the moving leaf's outside face shows. */
+  readonly cover?: string;
 }
 
 /** A frame folds in the web view when it has a hinge and at least one posture to draw. */
@@ -133,13 +135,79 @@ export function prototypeWebFold(frame: DeviceFrame): PrototypeWebFold | undefin
   }
   const extent = hinge.axis === "vertical" ? panel.screen.widthDp : panel.screen.heightDp;
   const at = Math.round(((hinge.positionDp + hinge.widthDp / 2) / extent) * 10_000) / 10_000;
+  const cover = frame.postures.find((entry) => entry.panel === "cover")?.posture;
   return {
     hinge: { axis: hinge.axis, at },
     postures: frame.postures.map((entry) => ({
       posture: entry.posture,
       hingeDegrees: entry.hingeDegrees,
     })),
+    ...(cover === undefined ? {} : { cover }),
   };
+}
+
+/**
+ * The view whose frame the moving leaf's outside face draws: the shown view's variant, revision
+ * and orientation at the cover posture. A frame without a cover posture, a view without a posture,
+ * and the cover view itself draw none.
+ */
+export function prototypeWebCoverKey(
+  view: Readonly<Record<string, string | undefined>>,
+  cover: string | undefined,
+): PrototypeWebViewKey | undefined {
+  if (cover === undefined || view.posture === undefined || view.posture === cover) {
+    return undefined;
+  }
+  return {
+    variant: view.variant ?? "",
+    revision: view.revision ?? "",
+    orientation: view.orientation ?? "",
+    posture: cover,
+  };
+}
+
+/** A width and height in px. */
+export interface PrototypeWebSize {
+  readonly width: number;
+  readonly height: number;
+}
+
+/**
+ * Where the cover frame sits on the moving leaf's outside face: at its own size, centred, so a
+ * cover frame larger than the leaf overflows it evenly on both sides.
+ */
+export function prototypeWebCoverPlace(
+  face: PrototypeWebSize,
+  cover: PrototypeWebSize,
+): { readonly left: string; readonly top: string } {
+  return {
+    left: `${(face.width - cover.width) / 2}px`,
+    top: `${(face.height - cover.height) / 2}px`,
+  };
+}
+
+/** What the cover lookup needs of a view: its screen, and its frame as its first child. */
+export interface PrototypeWebCoverView<Frame> {
+  readonly dataset: { readonly screen?: string };
+  readonly firstElementChild: Frame | null;
+}
+
+/**
+ * The cover view's frame for a wrapped view: the cover view of the same screen, else the cover's
+ * start screen. `viewsOf` is the 2D runtime's view lookup, which draws a view the page does not
+ * hold yet, so the cover view is drawn on demand like any other.
+ */
+export function prototypeWeb3dCoverFrame<Frame>(
+  view: { readonly dataset: { readonly screen?: string } },
+  key: PrototypeWebViewKey | undefined,
+  viewsOf: (key: PrototypeWebViewKey) => readonly PrototypeWebCoverView<Frame>[],
+): Frame | undefined {
+  if (!key) {
+    return undefined;
+  }
+  const views = viewsOf(key);
+  const shown = views.find((entry) => entry.dataset.screen === view.dataset.screen) ?? views[0];
+  return shown?.firstElementChild ?? undefined;
 }
 
 /** The flat posture the hinge starts at and returns to when 3D is left. */
@@ -222,7 +290,11 @@ export function prototypeWeb3dControls(fold: PrototypeWebFold | undefined): WebE
 
 /** The body attributes that hand the frame's hinge to the runtime. */
 export function prototypeWeb3dBodyAttributes(fold: PrototypeWebFold | undefined): string {
-  return fold ? ` data-hinge-axis="${fold.hinge.axis}" data-hinge-at="${fold.hinge.at}"` : "";
+  if (!fold) {
+    return "";
+  }
+  const cover = fold.cover === undefined ? "" : ` data-cover-posture="${fold.cover}"`;
+  return ` data-hinge-axis="${fold.hinge.axis}" data-hinge-at="${fold.hinge.at}"${cover}`;
 }
 
 /**
@@ -235,7 +307,7 @@ export const PROTOTYPE_WEB_3D_CSS = [
   "[data-device3d] [data-viewport]{perspective:2400px}",
   "[data-orbit]{position:absolute;left:0;top:0;transform-style:preserve-3d}",
   "[data-device3d] [data-stage],[data-wrapped]{transform-style:preserve-3d}",
-  "[data-wrapped]>*,[data-face],[data-back]{backface-visibility:hidden}",
+  "[data-wrapped]>*,[data-face],[data-back],[data-cover]{backface-visibility:hidden}",
   "[data-back]{background:linear-gradient(135deg,#3a3a3e,#1c1c1f)}",
   "[data-orbit],[data-leaf]{transition:transform .45s cubic-bezier(.2,.7,.2,1)}",
   "@media (prefers-reduced-motion:reduce){[data-orbit],[data-leaf]{transition:none}}",
@@ -313,17 +385,44 @@ export function prototypeWebLeaves(
   };
 }
 
+/** The cover view's frame for the moving leaf's outside face, and the rule that places it. */
+export interface PrototypeWeb3dCover {
+  readonly frame: HTMLElement;
+  readonly place: typeof prototypeWebCoverPlace;
+}
+
+/**
+ * Draws an inert, `aria-hidden` clone of the cover view's frame on the moving leaf's back plate,
+ * placed once both are laid out. The back plate is already turned to the leaf's outside, so a shut
+ * device shows the cover screen the right way round.
+ */
+function prototypeWeb3dCoverFace(back: HTMLElement, cover: PrototypeWeb3dCover): () => void {
+  const clone = cover.frame.cloneNode(true) as HTMLElement;
+  clone.inert = true;
+  clone.setAttribute("aria-hidden", "true");
+  clone.setAttribute("data-cover", "");
+  Object.assign(clone.style, { position: "absolute", left: "0", top: "0" });
+  back.append(clone);
+  return () => {
+    const face = { width: back.offsetWidth, height: back.offsetHeight };
+    const size = { width: clone.offsetWidth, height: clone.offsetHeight };
+    Object.assign(clone.style, cover.place(face, size));
+  };
+}
+
 /**
  * Wraps the shown view for 3D. The shown frame stays in place as the fixed leaf. CSS cannot paint
  * one subtree twice, so the moving leaf is an inert clone inside an overflow-hidden box: Chromium
  * does not draw a clip-path element that carries its own 3D transform, so only the untransformed
  * fixed leaf is clipped. Back plates hide behind each face, so a shut device shows its outside.
- * A frame that does not fold gets one back plate.
+ * A frame that does not fold gets one back plate. With a `cover`, the moving leaf's back plate
+ * draws the cover view's frame, so closing ends on the cover screen.
  */
 export function prototypeWeb3dWrap(
   view: HTMLElement,
   line: PrototypeWebHingeLine | undefined,
   leaves: typeof prototypeWebLeaves,
+  cover?: PrototypeWeb3dCover,
 ): PrototypeWeb3dWrapped | undefined {
   const frame = view.firstElementChild as HTMLElement | null;
   if (!frame) {
@@ -345,6 +444,7 @@ export function prototypeWeb3dWrap(
     box("back", { ...size, transform: "rotateY(180deg)", borderRadius: radius }),
   ];
   let leaf: HTMLElement | undefined;
+  let placeCover: (() => void) | undefined;
   if (line) {
     // The screen's box inside the frame: offsets are from the frame when it is the screen's offset
     // parent, otherwise both share one and the frame's own offset comes off.
@@ -374,11 +474,14 @@ export function prototypeWeb3dWrap(
       transform: at.flip,
       borderRadius: corners(at.movingCorners),
     };
-    leaf.append(face, box("back", { ...at.moving, ...back }));
+    const outside = box("back", { ...at.moving, ...back });
+    placeCover = cover && prototypeWeb3dCoverFace(outside, cover);
+    leaf.append(face, outside);
     const fixedBack = { transform: at.flip, borderRadius: corners(at.fixedCorners) };
     extras = [box("back", { ...at.fixed, ...fixedBack }), leaf];
   }
   view.append(...extras);
+  placeCover?.();
   view.setAttribute("data-wrapped", "");
   return { view, frame, frameStyle, extras, leaf, axis: line?.axis ?? "vertical" };
 }
@@ -529,6 +632,11 @@ export interface PrototypeWeb3dRules {
   readonly orbitKey: typeof prototypeWebOrbitKey;
   readonly dragOrbit: typeof prototypeWeb3dDragOrbit;
   readonly keyOrbit: typeof prototypeWeb3dKeyOrbit;
+  readonly coverKey: typeof prototypeWebCoverKey;
+  readonly coverFrame: typeof prototypeWeb3dCoverFrame;
+  readonly coverPlace: typeof prototypeWebCoverPlace;
+  /** The 2D runtime's views of a key, drawn first when the page lacks them; without it, no cover. */
+  readonly viewsOf?: (key: PrototypeWebViewKey) => readonly HTMLElement[];
   readonly flat: PrototypeWebOrbit;
   readonly start: PrototypeWebOrbit;
 }
@@ -556,6 +664,21 @@ export function prototypeWebOrbitKey(key: string, large: boolean): PrototypeWebO
 }
 
 /**
+ * The cover each wrapped view's moving leaf draws on its outside face: the cover view's frame,
+ * drawn on demand through the 2D runtime's view lookup; none without that lookup or a cover.
+ */
+function prototypeWeb3dCoverOf(
+  rules: Pick<PrototypeWeb3dRules, "coverKey" | "coverFrame" | "coverPlace" | "viewsOf">,
+  coverPosture: string | undefined,
+): (view: HTMLElement) => PrototypeWeb3dCover | undefined {
+  return (view) => {
+    const key = rules.coverKey(view.dataset, coverPosture);
+    const frame = rules.viewsOf && rules.coverFrame(view, key, rules.viewsOf);
+    return frame instanceof HTMLElement ? { frame, place: rules.coverPlace } : undefined;
+  };
+}
+
+/**
  * The opt-in 3D view's script: a toggle, posture select, hinge range, arrow-key orbit on the
  * focused viewport and Shift-drag orbit. Entering 3D wraps the shown view at the flat pose and
  * transitions to a three-quarter pose; leaving transitions back and unwraps when it ends. Nothing
@@ -579,6 +702,7 @@ export function prototypeWeb3dRuntime(rules: PrototypeWeb3dRules): void {
   }));
   const hinge = rules.bodyHinge(doc.body);
   const layoutReflow = rules.layoutReflow(doc, rules.reflowPosture);
+  const coverOf = prototypeWeb3dCoverOf(rules, doc.body.dataset.coverPosture);
   const state = { on: false, orbit: rules.flat, hinge: 180 };
   // Every visible view is wrapped: a rotate keeps the outgoing view shown through its turn while
   // the incoming one turns in, and both need their back plates and face rules (#16769).
@@ -622,7 +746,7 @@ export function prototypeWeb3dRuntime(rules: PrototypeWeb3dRules): void {
       hinge && rules.hingeLine(hinge, view.dataset.orientation ?? "");
     wraps = [
       ...wraps,
-      ...views.flatMap((view) => rules.wrap(view, line(view), rules.leaves) ?? []),
+      ...views.flatMap((view) => rules.wrap(view, line(view), rules.leaves, coverOf(view)) ?? []),
     ];
     doc.body.toggleAttribute("data-device3d", wraps.length > 0);
   };

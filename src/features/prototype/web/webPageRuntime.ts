@@ -363,14 +363,37 @@ function prototypeWebLiveViews(
   return { views, matching };
 }
 
-export function prototypeWebPageRuntime(rules: PrototypeWebRuntimeRules): void {
+/** The scale that fits a view's frame in the viewport. */
+function prototypeWebViewFit(
+  view: HTMLElement,
+  viewport: HTMLElement,
+  sideways: boolean,
+  fitted: typeof prototypeWebFitScale,
+): number {
+  const frame = view.firstElementChild as HTMLElement | null;
+  if (!frame) {
+    return 1;
+  }
+  const [width, height] = [frame.offsetWidth, frame.offsetHeight];
+  // A view drawn sideways fills the viewport turned, so its sides swap.
+  const box = sideways ? { width: height, height: width } : { width, height };
+  return fitted({ width: viewport.clientWidth, height: viewport.clientHeight }, box);
+}
+
+/**
+ * The page runtime. It returns its view lookup, which draws a key's missing views first, so the 3D
+ * view draws the cover view the same way (#16458); a page without a stage runs nothing.
+ */
+export function prototypeWebPageRuntime(
+  rules: PrototypeWebRuntimeRules,
+): ((key: PrototypeWebViewKey) => HTMLElement[]) | undefined {
   const { zoomScale, fitScale: fitted, wheelFactor, screenView } = rules;
   const { rotation, animateTurn, heldView, relayout } = rules;
   const doc = document;
   const stage = doc.querySelector<HTMLElement>("[data-stage]");
   const viewport = doc.querySelector<HTMLElement>("[data-viewport]");
   if (!stage || !viewport) {
-    return;
+    return undefined;
   }
   // Every view's status bar clock follows the browser clock (#16585), views drawn later too.
   const syncClock = rules.startClock(doc, rules.browserClock(), rules);
@@ -423,16 +446,8 @@ export function prototypeWebPageRuntime(rules: PrototypeWebRuntimeRules): void {
     }
     screenSelect.value = state.screen;
   };
-  const fitScale = (view: HTMLElement) => {
-    const frame = view.firstElementChild as HTMLElement | null;
-    if (!frame) {
-      return 1;
-    }
-    const [width, height] = [frame.offsetWidth, frame.offsetHeight];
-    // A view drawn sideways fills the viewport turned, so its sides swap.
-    const box = held().degrees === 0 ? { width, height } : { width: height, height: width };
-    return fitted({ width: viewport.clientWidth, height: viewport.clientHeight }, box);
-  };
+  const fitScale = (view: HTMLElement) =>
+    prototypeWebViewFit(view, viewport, held().degrees !== 0, fitted);
   const apply = () => {
     const shown = current();
     syncScreens(shown);
@@ -526,4 +541,5 @@ export function prototypeWebPageRuntime(rules: PrototypeWebRuntimeRules): void {
   });
   globalThis.addEventListener("resize", apply);
   apply();
+  return matching;
 }
