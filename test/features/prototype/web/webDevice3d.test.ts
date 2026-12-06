@@ -19,8 +19,13 @@ import {
   prototypeWebPostureAt,
   prototypeWebReflowPosture,
   prototypeWeb3dLayoutReflow,
+  prototypeWeb3dCoverFrame,
+  prototypeWebCoverKey,
+  prototypeWebCoverPlace,
   type PrototypeWebReflowSelect,
 } from "../../../../src/features/prototype/web/webDevice3d";
+import { deviceFrameOrThrow } from "../../../../src/features/prototype/web/deviceFrames";
+import type { PrototypeWebViewKey } from "../../../../src/features/prototype/web/webPageRuntime";
 import { toHtml } from "../../../../src/features/prototype/web/webNodes";
 import {
   buildPrototypeWebPage,
@@ -253,6 +258,86 @@ describe("prototype web 3D pose rules (#16458)", () => {
     expect(flip.clip).toBe("inset(0 0 112px 0)");
     expect(flip.moving).toEqual({ top: "312px", width: "324px", height: "112px" });
     expect(flip.clone).toEqual({ top: "-312px" });
+  });
+});
+
+describe("prototype web 3D cover face (#16458)", () => {
+  const innerView = { variant: "a", revision: "2", orientation: "portrait", posture: "opened" };
+
+  test("a frame with a cover-panel posture names it as the leaf's cover", () => {
+    const fold = prototypeWebFold(deviceFrameOrThrow("pixel-fold"));
+    expect(fold?.cover).toBe("closed");
+    expect(prototypeWeb3dBodyAttributes(fold)).toBe(
+      ` data-hinge-axis="vertical" data-hinge-at="${fold?.hinge.at}" data-cover-posture="closed"`,
+    );
+    expect(prototypeWebFold(deviceFrameOrThrow("flip-foldable"))?.cover).toBe("closed");
+  });
+
+  test("a folding frame without a cover-panel posture has no cover", () => {
+    const fold = prototypeWebFold(bookFrame());
+    expect(fold?.cover).toBeUndefined();
+    expect(prototypeWeb3dBodyAttributes(fold)).not.toContain("data-cover-posture");
+  });
+
+  test("the cover view is the shown view's revision and orientation at the cover posture", () => {
+    expect(prototypeWebCoverKey(innerView, "closed")).toEqual({
+      variant: "a",
+      revision: "2",
+      orientation: "portrait",
+      posture: "closed",
+    });
+    expect(prototypeWebCoverKey({ ...innerView, orientation: "landscape" }, "closed")).toEqual({
+      variant: "a",
+      revision: "2",
+      orientation: "landscape",
+      posture: "closed",
+    });
+  });
+
+  test("no cover posture, a view without a posture, or the cover view itself draws no cover", () => {
+    expect(prototypeWebCoverKey(innerView, undefined)).toBeUndefined();
+    expect(prototypeWebCoverKey({ ...innerView, posture: undefined }, "closed")).toBeUndefined();
+    expect(prototypeWebCoverKey({ ...innerView, posture: "closed" }, "closed")).toBeUndefined();
+  });
+
+  test("the cover frame keeps its own size, centred on the leaf's outside face", () => {
+    // pixel-fold: the 431 × 817 cover frame on the 430.5 × 721 moving leaf overflows it evenly.
+    expect(
+      prototypeWebCoverPlace({ width: 430.5, height: 721 }, { width: 431, height: 817 }),
+    ).toEqual({ left: "-0.25px", top: "-48px" });
+    // flip-foldable: the 282 × 292 cover frame sits inside the 431 × 512 bottom leaf.
+    expect(
+      prototypeWebCoverPlace({ width: 431, height: 512 }, { width: 282, height: 292 }),
+    ).toEqual({ left: "74.5px", top: "110px" });
+  });
+
+  test("the cover frame is the cover view of the shown screen, else the cover's start screen", () => {
+    const keys: PrototypeWebViewKey[] = [];
+    const view = (screen: string | undefined, frame: string) => ({
+      dataset: screen === undefined ? {} : { screen },
+      firstElementChild: frame,
+    });
+    const covers = [view("home", "home-frame"), view("cart", "cart-frame")];
+    const viewsOf = (key: PrototypeWebViewKey) => {
+      keys.push(key);
+      return covers;
+    };
+    const key: PrototypeWebViewKey = { ...innerView, posture: "closed" };
+    expect(prototypeWeb3dCoverFrame({ dataset: { screen: "cart" } }, key, viewsOf)).toBe(
+      "cart-frame",
+    );
+    expect(prototypeWeb3dCoverFrame({ dataset: { screen: "detail" } }, key, viewsOf)).toBe(
+      "home-frame",
+    );
+    expect(prototypeWeb3dCoverFrame({ dataset: {} }, key, () => [])).toBeUndefined();
+    expect(prototypeWeb3dCoverFrame({ dataset: {} }, undefined, viewsOf)).toBeUndefined();
+    // Asking for the cover's views is what draws them on demand, once per wrapped view.
+    expect(keys).toEqual([key, key]);
+  });
+
+  test("the cover clone is hidden from its back like the faces, under the wrapped-only 3D CSS", () => {
+    expect(PROTOTYPE_WEB_3D_CSS).toContain("[data-cover]{");
+    expect(PROTOTYPE_WEB_3D_CSS).toMatch(/\[data-cover\][^{]*\{[^}]*backface-visibility:hidden/);
   });
 });
 

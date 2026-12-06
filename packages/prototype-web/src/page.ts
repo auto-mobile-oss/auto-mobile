@@ -7,12 +7,15 @@ import {
   PROTOTYPE_WEB_FLAT_ORBIT,
   PROTOTYPE_WEB_START_ORBIT,
   prototypeWeb3dBodyHinge,
+  prototypeWeb3dCoverFrame,
   prototypeWeb3dDragOrbit,
   prototypeWeb3dKeyOrbit,
   prototypeWeb3dLayoutReflow,
   prototypeWeb3dRuntime,
   prototypeWeb3dUnwrap,
   prototypeWeb3dWrap,
+  prototypeWebCoverKey,
+  prototypeWebCoverPlace,
   prototypeWebHingeLine,
   prototypeWebLeaves,
   prototypeWebOrbit,
@@ -50,7 +53,7 @@ const ensureViews = bootPrototypeWebPage({
     )?.insertAdjacentHTML("beforeend", html),
 });
 
-prototypeWebPageRuntime({
+const viewsOf = prototypeWebPageRuntime({
   zoomScale: prototypeWebZoomScale,
   fitScale: prototypeWebFitScale,
   wheelFactor: prototypeWebWheelFactor,
@@ -82,6 +85,10 @@ prototypeWeb3dRuntime({
   dragOrbit: prototypeWeb3dDragOrbit,
   keyOrbit: prototypeWeb3dKeyOrbit,
   leaves: prototypeWebLeaves,
+  coverKey: prototypeWebCoverKey,
+  coverFrame: prototypeWeb3dCoverFrame,
+  coverPlace: prototypeWebCoverPlace,
+  ...(viewsOf ? { viewsOf } : {}),
   flat: PROTOTYPE_WEB_FLAT_ORBIT,
   start: PROTOTYPE_WEB_START_ORBIT,
 });

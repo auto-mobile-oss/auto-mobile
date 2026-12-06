@@ -73,10 +73,30 @@ of the frame's postures. The status line names that posture.
 - Entering 3D starts from flat. A hinge already moved off flat (a posture chosen before entering)
   reflows on the first pose.
 - `closed` is never reflowed to: its view is the cover panel, not the folding inner panel, so
-  shutting keeps the last open layout. Drawing the cover view on the moving leaf's outside face is
-  not built.
+  shutting keeps the last open layout. The cover view shows on the moving leaf's outside face
+  instead (see [Cover face](#cover-face)).
 - Leaving 3D shows the posture and screen the 2D page showed before entering, so the shown view's
   DOM is unchanged. A posture whose stack lacked that screen had moved it to the stack's start.
+
+## Cover face
+
+The moving leaf's back plate draws the cover panel's view, so closing the device ends on the cover
+screen.
+
+- The cover posture is the frame's posture whose `panel` is `cover` (`closed` on `pixel-fold` and
+  `flip-foldable`). The page passes it to the runtime as `data-cover-posture` on `body`. A frame
+  without one keeps a plain back plate.
+- The view drawn is the shown view's variant, revision and orientation at the cover posture. The
+  runtime uses the shown screen if the cover has it, otherwise the cover's start screen. The 3D
+  runtime gets it through the 2D runtime's view lookup, so a cover view the host did not inline is
+  drawn from the page's spec JSON first. It then stays in the page, hidden, like any drawn view.
+- The leaf's back plate holds a copy of that view's frame at the cover frame's own size, centred
+  on the leaf. A cover frame larger than the leaf, such as `pixel-fold`'s, overflows it evenly.
+  The copy is `inert` and `aria-hidden`, like the inner clone. The back plate is already turned to
+  the leaf's outside, so the shut device shows the cover screen the right way round.
+- The cover is drawn when the view is wrapped and removed with the other added elements, so 3D →
+  2D leaves the shown view's DOM unchanged. When the shown view is itself the cover view, no cover
+  is drawn.
 
 ## Device fidelity
 
