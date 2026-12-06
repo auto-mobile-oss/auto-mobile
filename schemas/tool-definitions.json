@@ -2571,6 +2571,10 @@
           },
           "additionalProperties": false
         },
+        "summary": {
+          "description": "Also list what changed: differing pixel regions (largest first) and text that changed, moved, appeared or disappeared",
+          "type": "boolean"
+        },
         "sessionUuid": {
           "description": "Session",
           "type": "string"
@@ -2643,6 +2647,64 @@
           "items": {
             "$ref": "#/$defs/__schema0"
           }
+        },
+        "summary": {
+          "type": "object",
+          "properties": {
+            "regions": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "bounds": {
+                    "$ref": "#/$defs/__schema1"
+                  },
+                  "pixels": {
+                    "type": "number"
+                  }
+                },
+                "required": ["bounds", "pixels"],
+                "additionalProperties": false
+              }
+            },
+            "totalRegions": {
+              "type": "number"
+            },
+            "textChanges": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": ["changed", "moved", "appeared", "disappeared"]
+                  },
+                  "text": {
+                    "type": "string"
+                  },
+                  "previousText": {
+                    "type": "string"
+                  },
+                  "bounds": {
+                    "$ref": "#/$defs/__schema1"
+                  },
+                  "previousBounds": {
+                    "$ref": "#/$defs/__schema1"
+                  }
+                },
+                "required": ["kind", "text", "bounds"],
+                "additionalProperties": false
+              }
+            },
+            "totalTextChanges": {
+              "type": "number"
+            },
+            "textChangesUnavailable": {
+              "type": "string"
+            }
+          },
+          "required": ["regions", "totalRegions"],
+          "additionalProperties": {}
         }
       },
       "required": [
@@ -2702,6 +2764,25 @@
           },
           "required": ["platform", "width", "height", "density", "fontScale", "theme"],
           "additionalProperties": {}
+        },
+        "__schema1": {
+          "type": "object",
+          "properties": {
+            "left": {
+              "type": "number"
+            },
+            "top": {
+              "type": "number"
+            },
+            "right": {
+              "type": "number"
+            },
+            "bottom": {
+              "type": "number"
+            }
+          },
+          "required": ["left", "top", "right", "bottom"],
+          "additionalProperties": false
         }
       }
     },
