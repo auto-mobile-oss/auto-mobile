@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   readVisualDeviceProfile,
   systemBarRects,
+  visualTextNodes,
 } from "../../../src/features/visual/DeviceVisualScreen";
 import type { BootedDevice } from "../../../src/models";
 import type { DisplayConfigResult } from "../../../src/features/utility/DisplayConfig";
@@ -92,5 +93,27 @@ describe("readVisualDeviceProfile", () => {
         settings(undefined),
       ),
     ).toMatchObject({ density: null, fontScale: null, theme: null });
+  });
+});
+
+describe("visualTextNodes (#18970)", () => {
+  test("keeps shown text with bounds, identified by resource id or test tag", () => {
+    const bounds = { left: 0, top: 0, right: 10, bottom: 10 };
+    expect(
+      visualTextNodes({
+        nodes: [
+          { shownText: "Pay", bounds, nativeId: "com.app:id/pay" },
+          { shownText: "Total", bounds, testTag: "total" },
+          { shownText: "Plain", bounds },
+          { shownText: "", bounds },
+          { shownText: "No bounds" },
+          { bounds },
+        ],
+      }),
+    ).toEqual([
+      { text: "Pay", bounds, id: "com.app:id/pay" },
+      { text: "Total", bounds, id: "total" },
+      { text: "Plain", bounds },
+    ]);
   });
 });

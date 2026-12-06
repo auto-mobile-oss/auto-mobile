@@ -22,7 +22,7 @@ function tool(emoji: string, page?: string): ToolEmojiEntry {
 export const TOOL_EMOJI: Readonly<Record<string, ToolEmojiEntry>> = Object.freeze({
   // Observe & navigate
   snapshotOf: tool("📸"),
-  compareScreenshot: tool("🆚"),
+  compareScreenshot: tool("🆚", "docs/using/compare-screenshot.md"),
   observe: tool("👁️", "docs/using/observe.md"),
   hitTest: tool("🎯"),
   explore: tool("🧭"),
