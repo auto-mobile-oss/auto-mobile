@@ -187,4 +187,3 @@ describe("sequentialColumnFills (#19522)", () => {
     expect(sequentialColumnFills(bounded, { unboundedHeight: true }, fills)).toBeDefined();
   });
 });
-
