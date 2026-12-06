@@ -16,7 +16,11 @@ import {
   PROXY_STALLED_CODE,
   type LivenessHandover,
 } from "../proxyLivenessRecovery";
-import { IDLE_WINDOW_RELEASE_REASON, REPLAY_LEASE_EXPIRED_REASON } from "../releaseReasons";
+import {
+  IDLE_WINDOW_RELEASE_REASON,
+  REPLAY_LEASE_EXPIRED_REASON,
+  isIdleReleaseReason,
+} from "../releaseReasons";
 
 /** Live proxy-owned state and the routing/lifecycle operations shared with other collaborators. */
 export interface BoundSessionFenceGatePort {
@@ -444,12 +448,34 @@ export class BoundSessionFenceGate {
       (id) => id !== this.port.state.terminalBoundSession?.sessionUuid,
     );
     return explicit
-      ? liveOwned.includes(explicit)
+      ? liveOwned.includes(explicit) || this.isUnreleasedOtherSession(explicit)
       : liveOwned.length > 0 &&
           usesDeviceSelector &&
           (toolName === undefined ||
             toolName === "setActiveDevice" ||
             this.port.isDeviceReadOnlyTool(toolName, args));
+  }
+
+  /**
+   * A session the call names beside a binding fenced because it idled, which this proxy knows no
+   * release or loss of (#19523). That the agent stopped using the binding says nothing about
+   * another session: refusing the call would report this live session as expired and idle with
+   * the binding's reason. It is forwarded instead, and the daemon, which knows its owner, admits
+   * or refuses it. A liveness handover still answers every call.
+   */
+  private isUnreleasedOtherSession(sessionUuid: string): boolean {
+    const { state } = this.port;
+    const terminal = state.terminalBoundSession;
+    return (
+      terminal !== undefined &&
+      isIdleReleaseReason(terminal.reason) &&
+      sessionUuid !== terminal.sessionUuid &&
+      state.stallHandovers.size === 0 &&
+      !state.pendingSessionLosses.has(sessionUuid) &&
+      !state.plainRestartSessionLosses.has(sessionUuid) &&
+      !this.port.pendingHeldSessionPlatformLosses.has(sessionUuid) &&
+      !this.port.releaseLedger.releasedSessionReasons.has(sessionUuid)
+    );
   }
 
   private throwIfBoundSessionUnavailable(
