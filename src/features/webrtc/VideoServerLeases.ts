@@ -649,18 +649,16 @@ function hasLeaseFields(value: object): value is {
   startedAtMs: unknown;
   heartbeatAtMs: unknown;
 } {
-  if (
-    !(
-      "sessionTokenHash" in value &&
-      "socketName" in value &&
-      "deviceSerial" in value &&
-      "ownerPid" in value &&
-      "pid" in value &&
-      "forwardPort" in value &&
-      "startedAtMs" in value &&
-      "heartbeatAtMs" in value
-    )
-  ) {
+  if (!(
+    "sessionTokenHash" in value &&
+    "socketName" in value &&
+    "deviceSerial" in value &&
+    "ownerPid" in value &&
+    "pid" in value &&
+    "forwardPort" in value &&
+    "startedAtMs" in value &&
+    "heartbeatAtMs" in value
+  )) {
     return false;
   }
   return true;

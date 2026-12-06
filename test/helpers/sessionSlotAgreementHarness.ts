@@ -189,16 +189,14 @@ export async function runSlotAgreement(seed: number): Promise<SlotAgreementRun> 
         (error: unknown) => {
           // Conflicting random requests may be refused; a probe disagreement is always fatal.
           trace.push(`refused: ${errorMessage(error)}`);
-          if (
-            !(
-              error instanceof TerminalSessionError ||
-              error instanceof SessionTerminalReleaseInProgressError ||
-              error instanceof SessionRebindingError ||
-              error instanceof SessionReleasedDuringCreationError ||
-              (name === "rebind" &&
-                /^Cannot rebind released session shadow-[abc]\.$/.test(errorMessage(error)))
-            )
-          ) {
+          if (!(
+            error instanceof TerminalSessionError ||
+            error instanceof SessionTerminalReleaseInProgressError ||
+            error instanceof SessionRebindingError ||
+            error instanceof SessionReleasedDuringCreationError ||
+            (name === "rebind" &&
+              /^Cannot rebind released session shadow-[abc]\.$/.test(errorMessage(error)))
+          )) {
             violations.push(errorMessage(error));
           }
         },

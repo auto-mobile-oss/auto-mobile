@@ -519,12 +519,10 @@ export function checkProcessSafetySource(
       }
     }
     if (tool === "pkill" || tool === "killall") {
-      if (
-        !(
-          tool === "pkill" &&
-          (parentScoped(args, ownedVariables) || (approved && scopedArguments(args)))
-        )
-      ) {
+      if (!(
+        tool === "pkill" &&
+        (parentScoped(args, ownedVariables) || (approved && scopedArguments(args)))
+      )) {
         violations.push({ file, line: command.line, reason: `Unscoped ${tool} invocation` });
       }
     }
