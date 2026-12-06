@@ -161,6 +161,25 @@ describe("BoundSessionFenceGate", () => {
     );
   });
 
+  // #19523: the binding idling says nothing about another session the call names.
+  test("an idle fence lets a call through to a different session it knows no release of", () => {
+    const h = harness();
+    h.state.terminalBoundSession = {
+      sessionUuid: "idle",
+      reason: "replay-lease-expired",
+      fromResultMint: false,
+    };
+    expect(() => h.gate.throwIfBoundSessionFenced(false, "foreign")).not.toThrow();
+    expect(() => h.gate.throwIfBoundSessionFenced(false, "idle")).toThrow(
+      DaemonBoundSessionExpiredError,
+    );
+    h.ledger.retainReleaseEpochReference("gone");
+    h.ledger.recordSessionReleased("gone", "heartbeat-timeout");
+    expect(() => h.gate.throwIfBoundSessionFenced(false, "gone")).toThrow(
+      DaemonBoundSessionExpiredError,
+    );
+  });
+
   test("mid-flight release refuses only the UUID released since forwarding", () => {
     const h = harness();
     h.ledger.retainReleaseEpochReference("lost");
