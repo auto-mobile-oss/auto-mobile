@@ -14,6 +14,7 @@ import { ViewHierarchyQueryOptions } from "../../models/ViewHierarchyQueryOption
 import {
   AdbClientFactory,
   defaultAdbClientFactory,
+  resolveAdbFactoryOrExecutor,
 } from "../../utils/android-cmdline-tools/AdbClientFactory";
 import type { AdbExecutor } from "../../utils/android-cmdline-tools/interfaces/AdbExecutor";
 import { DEFAULT_FUZZY_MATCH_TOLERANCE_PERCENT } from "../../utils/constants";
@@ -63,6 +64,10 @@ import { PredictionActionContext, PredictionAnalyzer } from "../observe/Predicti
 import { RealSettleObserve } from "../observe/SettleObserve";
 import { staleDisplayError } from "../observe/StaleDisplayError";
 import { Window as RealWindow } from "../observe/Window";
+import {
+  defaultPostActionObservationGate,
+  type PostActionObservationGate,
+} from "../performanceTrace/traceQuietObserve";
 import { HomeForegroundVerifier, type HomeForegroundVerifyOptions } from "./HomeForegroundVerifier";
 import { compareActiveWindow, deriveInteractionEffect } from "./interactionEffect";
 import { refreshStaleIosPanelGeometry } from "./panelGeometryRefresh";
@@ -82,6 +87,7 @@ import type {
 } from "./observedInteractionTypes";
 import { buildDeviceLockWarning, buildPredictionActionContext } from "./postActionAnnotations";
 import { PostActionObservationReader } from "./PostActionObservationReader";
+import { postActionSkipReason, resultBeforePostActionReads } from "./postActionReadSkip";
 import { withForwardDeliveredNote } from "./swipeon/boomerangReturnLeg";
 import {
   CallerFenceState,
@@ -139,6 +145,7 @@ export class BaseVisualChange {
   protected readonly displayTransitionReader: DisplayTransitionReader;
   protected readonly renderedDisplayGeneration: RenderedDisplayRevisionReader;
   protected readonly renderedDisplayRevision: RenderedDisplayRevisionReader;
+  private readonly postActionObservationGate: PostActionObservationGate;
 
   protected shouldCapturePostActionScreenshot(): boolean {
     // Preserve the pre-existing live-view behavior, while allowing other
@@ -162,11 +169,13 @@ export class BaseVisualChange {
       timer = defaultTimer,
       renderedDisplayRevision = sessionRenderedDisplayRevision,
       displayFence = {},
+      postActionObservationGate = defaultPostActionObservationGate,
     }: BaseVisualChangeOptions = {},
   ) {
+    this.postActionObservationGate = postActionObservationGate;
     this.actionClockSkewCache = getActionClockSkewCache(timer, displayFence.actionClockSkewCache);
     this.device = device;
-    const { adbFactory, adb } = BaseVisualChange.resolveAdb(device, adbFactoryOrExecutor);
+    const { adbFactory, adb } = resolveAdbFactoryOrExecutor(device, adbFactoryOrExecutor);
     this.adbFactory = adbFactory;
     this.adb = adb;
     // Same clock as this instance: its gfxinfo stability polls must not spend real
@@ -188,26 +197,6 @@ export class BaseVisualChange {
     this.renderedDisplayRevision = readers.renderedDisplayRevision;
     this.displayTransitionReader = readers.displayTransitionReader;
     this.renderedDisplayGeneration = readers.renderedDisplayGeneration;
-  }
-
-  private static resolveAdb(
-    device: BootedDevice,
-    adbFactoryOrExecutor: AdbClientFactory | AdbExecutor | null,
-  ): { adbFactory: AdbClientFactory; adb: AdbExecutor } {
-    // Detect if the argument is a factory (has create method) or an executor
-    if (
-      adbFactoryOrExecutor &&
-      typeof (adbFactoryOrExecutor as AdbClientFactory).create === "function"
-    ) {
-      const adbFactory = adbFactoryOrExecutor as AdbClientFactory;
-      return { adbFactory, adb: adbFactory.create(device) };
-    }
-    if (adbFactoryOrExecutor) {
-      // Legacy path: wrap the executor in a factory for downstream dependencies
-      const executor = adbFactoryOrExecutor as AdbExecutor;
-      return { adbFactory: { create: () => executor }, adb: executor };
-    }
-    return { adbFactory: defaultAdbClientFactory, adb: defaultAdbClientFactory.create(device) };
   }
 
   protected staleDisplay(observedGeneration: number) {
@@ -297,9 +286,12 @@ export class BaseVisualChange {
     );
     const coordinateAction = this.reconcileDisplayAfterRead(options, state, previousObserveResult);
 
+    // Decided once, before dispatch, so a skipped interaction starts no post-action work.
+    const { deviceId, platform } = this.device;
+    const skipReason = postActionSkipReason(this.postActionObservationGate, deviceId, options);
     // Start the cache snapshot now; consume it after dispatch so optional stability adds no
     // pre-gesture await (including actions that skip the stability wait entirely).
-    const beforeWindowRead = captureStabilityWindow(this.window, this.device, options);
+    const beforeWindowRead = captureStabilityWindow(this.window, this.device, options, skipReason);
     const { actionStartTime, clockSkewMs } = await this.readActionClock(perf);
     const blockResult = await this.runBlock(block, previousObserveResult, state, {
       options,
@@ -308,10 +300,15 @@ export class BaseVisualChange {
         coordinateAction,
       },
     });
-    if (this.isUnconfirmedIosFailure(blockResult, options)) {
+    const early = resultBeforePostActionReads<R>(blockResult, options, {
+      platform,
+      deviceId,
+      skipReason,
+      annotate: (result) => this.annotateDeviceLock(result, previousObserveResult),
+    });
+    if (early) {
       perf.end();
-      // Returned before any post-action read, so `observation` is absent (see ObservedEnvelope).
-      return asObservedResult<R>(blockResult);
+      return early;
     }
     this.invalidateCtrlProxyCacheForDisplay(options);
 
@@ -630,22 +627,6 @@ export class BaseVisualChange {
         }
       }
     });
-  }
-
-  /**
-   * Unconfirmed iOS text must return before post-action reads consume the response margin or
-   * replace its non-retryable result with cancellation.
-   */
-  private isUnconfirmedIosFailure(
-    blockResult: ObservedActionResult,
-    options: ObservedChangeOptions,
-  ): boolean {
-    return (
-      this.device.platform === "ios" &&
-      blockResult?.success === false &&
-      blockResult.retryable === false &&
-      !(options.observePartialApplication && blockResult.partialApplication === true)
-    );
   }
 
   private invalidateCtrlProxyCacheForDisplay(options: ObservedChangeOptions): void {

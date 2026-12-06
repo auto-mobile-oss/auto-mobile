@@ -19,10 +19,20 @@ import {
   PERFORMANCE_TRACE_MIN_TIME_LIMIT_MS,
   PERFORMANCE_TRACE_TEMPLATES,
 } from "../features/performanceTrace/performanceTraceTemplates";
+import {
+  isTraceQuietObserveEnabled,
+  TRACE_OVERHEAD_SOURCES,
+  type TraceOverheadSource,
+} from "../features/performanceTrace/traceQuietObserve";
+import {
+  heldVideoRecordingOwner,
+  listOwnedActiveVideoRecordingIds,
+} from "../daemon/videoRecordingManager";
 import type { BootedDevice } from "../models";
 import { ActionableError } from "../models/ActionableError";
 import { runOutsideRequestContext } from "../utils/AbortContext";
-import { logger } from "../utils/logger";
+import { logger, LogLevel } from "../utils/logger";
+import { NetworkState } from "../utils/NetworkState";
 import { addDeviceTargetingToSchema } from "../utils/schemaHelpers";
 import { createStructuredToolResponse } from "../utils/toolUtils";
 import { registerPerformanceTraceResources } from "./performanceTraceResources";
@@ -145,7 +155,48 @@ export const performanceTraceResultSchema = z.object({
     })
     .optional(),
   warnings: z.array(z.string()),
+  overheadSources: z.array(z.enum(TRACE_OVERHEAD_SOURCES)).optional(),
 });
+
+/** Other host work that loads the profiled device while a trace records (#18968). */
+export interface TraceOverheadProbes {
+  networkCapturing(): boolean;
+  videoRecordingOn(deviceId: string): boolean;
+  debugLogging(): boolean;
+}
+
+const defaultTraceOverheadProbes: TraceOverheadProbes = {
+  networkCapturing: () => NetworkState.getInstance().capturing,
+  // In-memory capture owners only: never opens the recording database or starts the manager.
+  videoRecordingOn: (deviceId) =>
+    listOwnedActiveVideoRecordingIds().some(
+      (recordingId) => heldVideoRecordingOwner(recordingId)?.deviceId === deviceId,
+    ),
+  debugLogging: () => logger.getLogLevel() <= LogLevel.DEBUG,
+};
+
+export function listTraceOverheadSources(
+  device: BootedDevice,
+  probes: TraceOverheadProbes = defaultTraceOverheadProbes,
+): TraceOverheadSource[] {
+  const active: Record<TraceOverheadSource, boolean> = {
+    networkCapture: probes.networkCapturing(),
+    videoRecording: probes.videoRecordingOn(device.deviceId),
+    debugLogging: probes.debugLogging(),
+  };
+  return TRACE_OVERHEAD_SOURCES.filter((source) => active[source]);
+}
+
+/** With quiet trace observation on, the start result lists the overhead sources still active. */
+export interface TraceQuietObserveReporting {
+  enabled(): boolean;
+  overheadSources(device: BootedDevice): TraceOverheadSource[];
+}
+
+const defaultQuietObserveReporting: TraceQuietObserveReporting = {
+  enabled: () => isTraceQuietObserveEnabled(),
+  overheadSources: (device) => listTraceOverheadSources(device),
+};
 
 /** Who registers a shutdown-fallback stop as pending device cleanup (`SessionManager` fits). */
 type TraceCleanupHost = Pick<SessionPowerHost<PowerSessionView>, "registerPendingDeviceCleanup">;
@@ -194,6 +245,8 @@ export type PerformanceTraceSessionHost<S extends PowerSessionView = Session> = 
 export interface PerformanceTraceToolDependencies<S extends PowerSessionView = Session> {
   /** Resolved per start; defaults to the daemon's session manager. */
   sessionHost?: () => PerformanceTraceSessionHost<S> | undefined;
+  /** Defaults to the quiet trace observation flag and the live host state (#18968). */
+  quietObserve?: TraceQuietObserveReporting;
 }
 
 type TraceStart = () => Promise<PerformanceTraceResult>;
@@ -297,7 +350,13 @@ export function createPerformanceTraceHandler<S extends PowerSessionView = Sessi
     const started = deps.sessionHost
       ? await startOwned(manager, deps.sessionHost(), owner, start)
       : await startOwned(manager, defaultDaemonContext.sessionManager(), owner, start);
-    return createStructuredToolResponse({ success: true, action: args.action, ...started });
+    const quietObserve = deps.quietObserve ?? defaultQuietObserveReporting;
+    return createStructuredToolResponse({
+      success: true,
+      action: args.action,
+      ...started,
+      ...(quietObserve.enabled() ? { overheadSources: quietObserve.overheadSources(device) } : {}),
+    });
   };
 }
 

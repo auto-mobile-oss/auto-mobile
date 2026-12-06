@@ -2,6 +2,7 @@ import { errorMessage } from "../../utils/describeUnknownError";
 import {
   AdbClientFactory,
   defaultAdbClientFactory,
+  resolveAdbFactoryOrExecutor,
 } from "../../utils/android-cmdline-tools/AdbClientFactory";
 import type { AdbExecutor } from "../../utils/android-cmdline-tools/interfaces/AdbExecutor";
 import { BootedDevice, PostNotificationResult } from "../../models";
@@ -130,26 +131,6 @@ const SIMCTL_PUSH_PLATFORM_LABELS: Partial<Record<BootedDevice["platform"], stri
   tvos: "tvOS",
 };
 
-// Detect whether the argument is a factory (has create method) or an executor.
-function resolveAdb(
-  device: BootedDevice,
-  adbFactoryOrExecutor: AdbClientFactory | AdbExecutor | null,
-): { adbFactory: AdbClientFactory; adb: AdbExecutor } {
-  if (
-    adbFactoryOrExecutor &&
-    typeof (adbFactoryOrExecutor as AdbClientFactory).create === "function"
-  ) {
-    const adbFactory = adbFactoryOrExecutor as AdbClientFactory;
-    return { adbFactory, adb: adbFactory.create(device) };
-  }
-  if (adbFactoryOrExecutor) {
-    // Legacy path: wrap the executor in a factory for downstream dependencies
-    const executor = adbFactoryOrExecutor as AdbExecutor;
-    return { adbFactory: { create: () => executor }, adb: executor };
-  }
-  return { adbFactory: defaultAdbClientFactory, adb: defaultAdbClientFactory.create(device) };
-}
-
 export class PostNotification {
   private device: BootedDevice;
   private adb: AdbExecutor;
@@ -189,7 +170,10 @@ export class PostNotification {
     this.fileSystem = fileSystem ?? new DefaultFileSystem();
     this.notificationAuthorization = notificationAuthorization;
     this.postedNotifications = postedNotifications;
-    ({ adbFactory: this.adbFactory, adb: this.adb } = resolveAdb(device, adbFactoryOrExecutor));
+    ({ adbFactory: this.adbFactory, adb: this.adb } = resolveAdbFactoryOrExecutor(
+      device,
+      adbFactoryOrExecutor,
+    ));
     this.window = window || new Window(device, this.adbFactory);
     this.simctl = simctl || new SimCtlClient(device);
   }

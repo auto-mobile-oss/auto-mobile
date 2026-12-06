@@ -6,6 +6,7 @@ import { PerformanceTraceManager } from "../../src/features/performanceTrace/Per
 import type { PerformanceTraceRecorder } from "../../src/features/performanceTrace/PerformanceTraceRecorder";
 import {
   createPerformanceTraceHandler,
+  listTraceOverheadSources,
   performanceTraceResultSchema,
   performanceTraceSchema,
   registerPerformanceTraceTools,
@@ -158,6 +159,77 @@ describe("performanceTrace tool (#14102)", () => {
       artifactPath: "/artifacts/trace-t-1.perfetto-trace",
       summary: { durationMs: 900 },
     });
+  });
+
+  test("with quiet observe off the start result carries no overhead sources (#18968)", async () => {
+    const { manager } = fakeManager();
+    let probed = 0;
+    const handler = createPerformanceTraceHandler(manager, {
+      quietObserve: {
+        enabled: () => false,
+        overheadSources: () => (probed++, ["debugLogging"]),
+      },
+    });
+    const started = toolStructured(
+      await handler(device, performanceTraceSchema.parse({ action: "start", template: "hitches" })),
+    );
+    expect(started).not.toHaveProperty("overheadSources");
+    expect(probed).toBe(0);
+  });
+
+  test("with quiet observe on the start result lists the active overhead sources (#18968)", async () => {
+    const { manager } = fakeManager();
+    const probedDevices: string[] = [];
+    const handler = createPerformanceTraceHandler(manager, {
+      quietObserve: {
+        enabled: () => true,
+        overheadSources: (target) => (
+          probedDevices.push(target.deviceId),
+          ["networkCapture", "videoRecording", "debugLogging"]
+        ),
+      },
+    });
+    const started = toolStructured(
+      await handler(device, performanceTraceSchema.parse({ action: "start", template: "hitches" })),
+    );
+    expect(started).toMatchObject({
+      action: "start",
+      overheadSources: ["networkCapture", "videoRecording", "debugLogging"],
+    });
+    expect(probedDevices).toEqual(["emulator-5554"]);
+    expect(performanceTraceResultSchema.safeParse(started).success).toBe(true);
+
+    const stopped = toolStructured(
+      await handler(device, performanceTraceSchema.parse({ action: "stop", traceId: "trace-t-1" })),
+    );
+    expect(stopped).not.toHaveProperty("overheadSources");
+  });
+
+  test("with quiet observe on and nothing else active the start result lists none (#18968)", async () => {
+    const { manager } = fakeManager();
+    const handler = createPerformanceTraceHandler(manager, {
+      quietObserve: { enabled: () => true, overheadSources: () => [] },
+    });
+    const started = toolStructured(
+      await handler(device, performanceTraceSchema.parse({ action: "start", template: "hitches" })),
+    );
+    expect(started).toMatchObject({ overheadSources: [] });
+  });
+
+  test("the default overhead probe reads network capture, per-device video and debug logging (#18968)", () => {
+    const sources = listTraceOverheadSources(device, {
+      networkCapturing: () => true,
+      videoRecordingOn: (deviceId) => deviceId === "emulator-5554",
+      debugLogging: () => true,
+    });
+    expect(sources).toEqual(["networkCapture", "videoRecording", "debugLogging"]);
+    expect(
+      listTraceOverheadSources(device, {
+        networkCapturing: () => false,
+        videoRecordingOn: () => false,
+        debugLogging: () => false,
+      }),
+    ).toEqual([]);
   });
 
   test("surfaces the typed stop failure through the manager and handler", async () => {

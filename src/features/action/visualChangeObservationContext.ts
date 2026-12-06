@@ -31,13 +31,22 @@ export function resolveObservationStartTime(
   return actionStartTime;
 }
 
-/** Snapshot only the unscoped Android stability path; this never queries the device. */
+/**
+ * Snapshot only the unscoped Android stability path; this never queries the device. A set
+ * `postActionSkip` means the stability wait will not run, so there is nothing to snapshot.
+ */
 export function captureStabilityWindow(
   window: Window,
   device: BootedDevice,
   options: ObservedChangeOptions,
+  postActionSkip?: string,
 ): Promise<ActiveWindowInfo | null> | undefined {
-  if (device.platform !== "android" || options.skipUiStability || options.display !== undefined) {
+  if (
+    device.platform !== "android" ||
+    options.skipUiStability ||
+    options.display !== undefined ||
+    postActionSkip !== undefined
+  ) {
     return undefined;
   }
   return window.getCachedActiveWindow();

@@ -21,7 +21,8 @@ export type FeatureFlagKey =
   | "actions-compact-metadata"
   | "device-condition"
   | "ios-sdk-observation-bridge"
-  | "observe-app-interactive";
+  | "observe-app-interactive"
+  | "trace-quiet-observe";
 
 export type FeatureFlagConfig = Record<string, unknown>;
 
@@ -217,6 +218,13 @@ export const FEATURE_FLAG_DEFINITIONS: FeatureFlagDefinition[] = [
     label: "Interactive observe App",
     description:
       "Spike (#17767): MCP Apps hosts get an observe view with an element picker that shows the tapped element's selector and can ask the host to run tapOn. Off by default; clients that do not render MCP Apps are unaffected.",
+    defaultValue: false,
+  },
+  {
+    key: "trace-quiet-observe",
+    label: "Quiet observation during performance traces",
+    description:
+      "While a performanceTrace records on a device, interactions there skip their automatic post-action observation so it does not inflate the profiled timings, and the trace start result lists other active overhead sources. Explicit observe calls still capture. AUTOMOBILE_TRACE_QUIET_OBSERVE overrides it when set.",
     defaultValue: false,
   },
 ];
