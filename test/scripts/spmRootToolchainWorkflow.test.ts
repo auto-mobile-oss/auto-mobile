@@ -314,7 +314,11 @@ describe("root SPM toolchain floor workflow", () => {
     expect(concurrency?.group).toBe(
       "pull-request-${{ github.event.pull_request.number || github.ref }}",
     );
-    expect(concurrency?.["cancel-in-progress"]).toBe(true);
+    // Every event but a label event cancels; which labels cancel is pinned by
+    // pullRequestLabelConcurrency.test.ts (#19161).
+    expect(String(concurrency?.["cancel-in-progress"])).toStartWith(
+      "${{ github.event.action != 'labeled' || ",
+    );
   });
 
   test("isolates installer side effects on the runner", () => {
