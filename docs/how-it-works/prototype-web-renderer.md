@@ -111,17 +111,21 @@ The renderer is described across these pages:
 document, its `sha256`, the frame used, the unsupported nodes of the first view and the revisions
 it inlined per variant.
 
-- **Views.** The page pre-renders every inlined revision of every variant in each orientation the frame
-  has (portrait and landscape; portrait only for a watch; landscape only for a TV or car). It also renders
-  every posture of a foldable frame (such views carry `data-posture`). When the outermost stack an orientation
-  and posture draws has more than one screen, it renders once per screen of that stack.
+- **Views.** The page has a view for every kept revision of every variant in each orientation the frame
+  has: portrait and landscape, portrait only for a watch, landscape only for a TV or car. A foldable
+  frame adds one per posture (`data-posture`). When the outermost stack an orientation
+  and posture draws has more than one screen, there is one view per screen of that stack.
   Screens go start first, then the others in key order, and such views carry `data-screen`. This is needed since a
   `visibleWhen` can show a different stack in each.
+- **Data.** The host draws only the first view. It inlines the kept revisions as spec JSON, with the
+  glyphs their views drew, in a `<script type="application/json" data-prototype-page>` block
+  (`webPageData.ts`). The page script draws each other view with the host's view renderer
+  (`webPageViews.ts`) when the runtime first shows its key, so it matches what the host would draw.
+  The first view is the no-script fallback and what thumbnails capture.
 - **First view.** The first view is the chosen variant's chosen
   revision (default: latest) in the frame's first orientation (`data-orientation` on `body`). It uses
-  the frame's default posture and its start screen; the rest are `hidden`. The budget keeps or
-  drops views by screen index: every orientation and posture's start together, then each one's next
-  screen together. Every view renders in the input's `locale` and `textSize`, passed to the still.
+  the frame's default posture and its start screen. Every view renders in the input's `locale` and
+  `textSize`, passed to the still.
 - **Controls.** Only seven. Rotate switches portrait/landscape; it is absent for watch, TV and car frames, which
   have one orientation. A layout posture select (`layout-posture`) appears only for a frame with postures,
   in registry order; switching shows that posture's views and fits the new view. Zoom and pan offer
@@ -135,12 +139,15 @@ it inlined per variant.
   it never offers a view the page lacks. Switching variant or revision keeps the chosen screen
   when the new revision has it, else shows that revision's start. Rotating or changing posture
   relists the shown view's own screens. Controls are buttons and a select with labels. A toolbar note says the preview is
-  static: taps do nothing, and the controls switch pre-rendered views. Below 720 px wide the
+  static: taps do nothing. Below 720 px wide the
   history sits under the stage, so the stage keeps the width.
-- **Script.** `prototypeWebPageRuntime`, then `prototypeWeb3dRuntime`, are inlined from their
-  `toString()` into the one pinned script, so each must stay self-contained. It only shows and hides views, lists the shown revision's screens in the
-  screen select, moves the stage and animates rotation. UI state stays in memory, with no storage, cookies or URL
-  changes. It must stay at or below 150 KB.
+- **Script.** The page's one script is the committed page bundle
+  (`prototypeWebPageBundle.generated.ts`, built from `packages/prototype-web/src/page.ts` by
+  `packages/prototype-web/build.ts`), pinned by its hash in the CSP. It runs the page runtime, the 3D view and the
+  view drawer, not the library's `mount`. It draws and switches views, lists the shown revision's
+  screens, moves the stage and animates rotation. UI state stays in memory, with no storage, cookies or URL
+  changes. The bundle shares the library's 500,000-byte export budget
+  ([decision](../devlog/2026-11-19-prototype-web-page-bundle.md)).
 - **Rotation.** Rotate turns the frame 90° (counterclockwise into landscape, clockwise back)
   with the Web Animations API. The outgoing view turns away from upright while the incoming view,
   pre-rendered in the new orientation, turns in from a quarter turn. Both track one frame, and
@@ -158,12 +165,13 @@ it inlined per variant.
 - **No network.** The CSP is `default-src 'none'`, the script pinned by its SHA-256, inline
   styles, and `data:` images and fonts. The page references no external URL, and declares an
   empty `data:` icon so no browser requests `/favicon.ico` against that CSP.
-- **Budget.** The page is at most 2 MiB. The build always keeps the start screen of each variant's latest revision and
-  of the revision shown first, then their other screens while they fit. It adds older
-  revisions newest first while their start screen and history entry fit, each followed
-  by its other screens while they fit. It measures the shell (head, toolbar with every screen of the shown
-  revision, full history list and script) first. If the kept start screens alone do
-  not fit, the build fails with an `ActionableError` naming the largest view.
+- **Budget.** The page is at most 2 MiB, and it keeps a revision whole, since the browser draws all of its
+  views from its one spec. The build measures the shell first (head, toolbar with every screen of the shown
+  revision, script, the shown view and the pinned revisions' history entries). The pinned revisions (each
+  variant's latest and the one shown first) must fit as JSON with their glyphs. Otherwise the build
+  fails with an `ActionableError` naming the one with the largest spec JSON. Then come their images,
+  the shown revision's first, then older revisions newest first while their JSON, new glyphs and history
+  entry fit, each followed by its images.
 - **Images.** `buildPrototypeWebPageWithImages` (`webImageEncoding.ts`) builds the page once to
   learn every bound asset an `image` draws and its boxes. It reads each asset's bytes from a
   `PrototypeWebAssetSource` and re-encodes it with sharp (`loadSharp`) to WebP quality 80 at the
@@ -201,7 +209,7 @@ it inlined per variant.
   and `-on` (1). Views only
   reference the slot, so view bytes do not depend on which images fit and every orientation and
   revision shares one copy. A rule is charged once, in this order: the images of the shown
-  revision's start screen, then of the other pinned start screens, then each screen's images right
-  after that screen is kept. Within one build an image that does not fit is never retried and
+  revision, then of the other pinned revisions, then each older revision's images right after that
+  revision is kept. Within one build an image that does not fit is never retried and
   draws its placeholder; it is reported `assetOverBudget`, and one with no bytes `assetNotInlined`.
 - **Determinism.** The same input yields byte-identical HTML.

@@ -3,7 +3,8 @@
 - Kind: decision
 - Date: 2026-11-19
 - Source: #16528
-- Shaped: [Prototype web library](../how-it-works/prototype-web-library.md)
+- Shaped: [Prototype web library](../how-it-works/prototype-web-library.md),
+  [Prototype web renderer](../how-it-works/prototype-web-renderer.md)
 
 ## Context
 
@@ -44,3 +45,7 @@ Every export (`index`, `element`, `page`, and the still renderer's entry) has th
 - The bundle carries a version mark in place of the root `package.json` version, and the server
   replaces it with the release's version, so a release's version bump does not make it stale.
 - The build refuses to write any export over the budget.
+- The page bundle runs the page runtime, the 3D view and the still renderer, not literally the
+  library's `mount`. This keeps the page's toolbar, revision history, rotation animation and 3D view,
+  and their screenshot goldens. The browser draws each view the host did not inline from the page's
+  spec JSON, with the host's own view renderer.
