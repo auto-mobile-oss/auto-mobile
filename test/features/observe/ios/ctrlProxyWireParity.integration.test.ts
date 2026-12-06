@@ -143,11 +143,10 @@ const COMMAND_TOKEN = "[a-z][a-z0-9_]*";
  * through is discovered automatically, so it cannot silently go unscanned — no hardcoded
  * `SHARED_EMIT_FILES` allowlist to fall out of date.
  */
-function iosEmitSourceFiles(): string[] {
+function iosEmitSourceFiles(sharedFiles: readonly string[]): string[] {
   const iosFiles = readdirSync(IOS_OBSERVE_DIR)
     .filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts") && !EXCLUDED_IOS_FILES.has(f))
     .map((f) => resolve(IOS_OBSERVE_DIR, f));
-  const sharedFiles = deriveIosSharedEmitFiles(IOS_CLIENT_ENTRY, SHARED_OBSERVE_DIR);
   return [...iosFiles, ...sharedFiles];
 }
 
@@ -211,7 +210,10 @@ describe("iOS control-proxy — RequestType contract coverage", () => {
 });
 
 describe("iOS control-proxy — emitted commands are a subset of the runner contract", () => {
-  const files = iosEmitSourceFiles();
+  // The import-graph walk reads every first-party module, so it runs once per file and
+  // both the scan and the derivation test use its result (#19317).
+  const sharedFiles = deriveIosSharedEmitFiles(IOS_CLIENT_ENTRY, SHARED_OBSERVE_DIR);
+  const files = iosEmitSourceFiles(sharedFiles);
   const allEmitted = new Set<string>();
   const allUnresolved: string[] = [];
   for (const file of files) {
@@ -226,9 +228,7 @@ describe("iOS control-proxy — emitted commands are a subset of the runner cont
     // Regression guard for #2955 gap 2: the shared files must be discovered via the
     // import graph, not a hardcoded allowlist. The two delegates the client routes
     // through today must both appear; a new one would appear automatically.
-    const shared = deriveIosSharedEmitFiles(IOS_CLIENT_ENTRY, SHARED_OBSERVE_DIR).map((f) =>
-      f.slice(SHARED_OBSERVE_DIR.length + 1),
-    );
+    const shared = sharedFiles.map((f) => f.slice(SHARED_OBSERVE_DIR.length + 1));
     expect(shared).toContain("SharedTextDelegate.ts");
     expect(shared).toContain("SharedGestureDelegate.ts");
   });
