@@ -3,6 +3,7 @@ import type { FeatureFlagKey } from "../../../src/models/FeatureFlagDefinitions"
 import {
   createTraceQuietObserveGate,
   isTraceQuietObserveEnabled,
+  registerTraceQuietObserveFlags,
   registerTraceRecordingProbe,
   TRACE_QUIET_OBSERVE_ENV,
   traceRecordingProbe,
@@ -85,5 +86,20 @@ describe("trace quiet observe gate (#18968)", () => {
     });
     expect(gate.skipReason("emulator-5554")).toBeUndefined();
     expect(flagReads).toBe(0);
+  });
+});
+
+describe("registered feature flags (#18968, #11806)", () => {
+  afterEach(() => registerTraceQuietObserveFlags(undefined));
+
+  test("the composition root's flags turn it on when the env var is unset", () => {
+    registerTraceQuietObserveFlags(flags(["trace-quiet-observe"]));
+    expect(isTraceQuietObserveEnabled({})).toBe(true);
+    expect(isTraceQuietObserveEnabled({ [TRACE_QUIET_OBSERVE_ENV]: "0" })).toBe(false);
+  });
+
+  test("with no flags registered only the env var decides", () => {
+    expect(isTraceQuietObserveEnabled({})).toBe(false);
+    expect(isTraceQuietObserveEnabled({ [TRACE_QUIET_OBSERVE_ENV]: "on" })).toBe(true);
   });
 });

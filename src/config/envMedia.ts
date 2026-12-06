@@ -246,7 +246,8 @@ export const MEDIA_ENV = {
   },
   TRACE_QUIET_OBSERVE: {
     name: "AUTOMOBILE_TRACE_QUIET_OBSERVE",
-    kind: "bool",
+    // Three states (unset defers to the feature flag), so a string, as OBSERVE_SETTLED_SCREENSHOT.
+    kind: "string",
     default: "unset; trace-quiet-observe flag (off)",
     doc: "While a performanceTrace records on a device, interactions there skip their automatic post-action observation; 1/true/yes/on enables, any other set value disables, overriding the trace-quiet-observe feature flag.",
   },

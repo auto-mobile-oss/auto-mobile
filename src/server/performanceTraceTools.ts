@@ -21,9 +21,11 @@ import {
 } from "../features/performanceTrace/performanceTraceTemplates";
 import {
   isTraceQuietObserveEnabled,
+  registerTraceQuietObserveFlags,
   TRACE_OVERHEAD_SOURCES,
   type TraceOverheadSource,
 } from "../features/performanceTrace/traceQuietObserve";
+import type { FeatureFlagReader } from "../features/featureFlags/FeatureFlagService";
 import {
   heldVideoRecordingOwner,
   listOwnedActiveVideoRecordingIds,
@@ -32,7 +34,7 @@ import type { BootedDevice } from "../models";
 import { ActionableError } from "../models/ActionableError";
 import { runOutsideRequestContext } from "../utils/AbortContext";
 import { logger, LogLevel } from "../utils/logger";
-import { NetworkState } from "../utils/NetworkState";
+import type { NetworkState } from "../utils/NetworkState";
 import { addDeviceTargetingToSchema } from "../utils/schemaHelpers";
 import { createStructuredToolResponse } from "../utils/toolUtils";
 import { registerPerformanceTraceResources } from "./performanceTraceResources";
@@ -165,8 +167,32 @@ export interface TraceOverheadProbes {
   debugLogging(): boolean;
 }
 
+let registeredNetworkState: Pick<NetworkState, "capturing"> | undefined;
+
+/**
+ * The composition root registers the host's network state (#11806: no `getInstance()` here);
+ * without it no network capture is reported.
+ */
+export function registerTraceOverheadNetworkState(
+  state: Pick<NetworkState, "capturing"> | undefined,
+): void {
+  registeredNetworkState = state;
+}
+
+/**
+ * Quiet trace observation's collaborators, registered by the composition root (#18968, #11806):
+ * the feature flags that can turn it on, and the network state its start result reports.
+ */
+export function registerTraceQuietObserveSeams(
+  flags: FeatureFlagReader,
+  network: Pick<NetworkState, "capturing">,
+): void {
+  registerTraceQuietObserveFlags(flags);
+  registerTraceOverheadNetworkState(network);
+}
+
 const defaultTraceOverheadProbes: TraceOverheadProbes = {
-  networkCapturing: () => NetworkState.getInstance().capturing,
+  networkCapturing: () => registeredNetworkState?.capturing ?? false,
   // In-memory capture owners only: never opens the recording database or starts the manager.
   videoRecordingOn: (deviceId) =>
     listOwnedActiveVideoRecordingIds().some(

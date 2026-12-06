@@ -1,5 +1,5 @@
 import { ENV, isTruthyEnvText, readEnvRaw } from "../../config/env";
-import { FeatureFlagService, type FeatureFlagReader } from "../featureFlags/FeatureFlagService";
+import type { FeatureFlagReader } from "../featureFlags/FeatureFlagService";
 
 /**
  * Quiet observation while a `performanceTrace` records (#18968). Kept free of the trace
@@ -8,19 +8,29 @@ import { FeatureFlagService, type FeatureFlagReader } from "../featureFlags/Feat
  */
 export const TRACE_QUIET_OBSERVE_ENV = ENV.TRACE_QUIET_OBSERVE.name;
 
+let registeredFlags: FeatureFlagReader | undefined;
+
+/**
+ * The composition root registers the server's feature flags (#11806: no `getInstance()` here);
+ * `undefined` clears them. Without them only AUTOMOBILE_TRACE_QUIET_OBSERVE decides.
+ */
+export function registerTraceQuietObserveFlags(flags: FeatureFlagReader | undefined): void {
+  registeredFlags = flags;
+}
+
 /**
  * On when AUTOMOBILE_TRACE_QUIET_OBSERVE is a truthy value; any other set value is off. Unset
  * falls back to the persisted `trace-quiet-observe` flag, which defaults to off.
  */
 export function isTraceQuietObserveEnabled(
   env: NodeJS.ProcessEnv = process.env,
-  flags: FeatureFlagReader = FeatureFlagService.getInstance(),
+  flags: FeatureFlagReader | undefined = registeredFlags,
 ): boolean {
   const configured = readEnvRaw(ENV.TRACE_QUIET_OBSERVE, env);
   if (configured !== undefined) {
     return isTruthyEnvText(configured);
   }
-  return flags.isEnabled("trace-quiet-observe");
+  return flags?.isEnabled("trace-quiet-observe") ?? false;
 }
 
 /** Whether a trace is recording, or starting, on a device. */
