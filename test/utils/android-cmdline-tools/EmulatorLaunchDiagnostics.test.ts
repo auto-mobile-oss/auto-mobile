@@ -79,6 +79,37 @@ describe("launch failure formatting", () => {
     expect(classifyEmulatorExitOutput("all quiet")).toBeNull();
   });
 
+  test("classifyEmulatorExitOutput maps the userdata disk-space FATAL with its suggestion (#18992)", () => {
+    const error = classifyEmulatorExitOutput(
+      "FATAL   | Not enough space to create userdata partition. Available: 2076.00 MB at /avd/a.avd, need 7372.80 MB.",
+    );
+    expect(error?.message).toContain(
+      "Emulator failed to start: Not enough free disk space for the AVD's userdata partition: 2076.00 MB free at /avd/a.avd",
+    );
+    expect(error?.message).toContain("Suggestion: Free at least 5296.80 MB");
+    expect(error?.message).toContain("category=insufficient_disk_space");
+  });
+
+  test("formatEarlyExitError leads with the disk-space cause and suggestion (#18992)", () => {
+    const fatal =
+      "FATAL   | Not enough space to create userdata partition. Available: 2076.00 MB at /avd/a.avd, need 7372.80 MB.";
+    const error = formatEarlyExitError(
+      "Pixel",
+      { code: 1, signal: null, category: "insufficient_disk_space" },
+      fatal,
+      "",
+    );
+    const lines = error.message.split("\n");
+    expect(lines[0]).toBe(
+      "Emulator process exited with code: 1 (AVD 'Pixel'; category=insufficient_disk_space)",
+    );
+    expect(lines[1]).toStartWith(
+      "Emulator failed to start: Not enough free disk space for the AVD's userdata partition",
+    );
+    expect(error.message).toContain("Suggestion: Free at least 5296.80 MB");
+    expect(error.message).toContain(`Diagnostic:\n${fatal}`);
+  });
+
   test("classifyEmulatorExitOutput prefers the sandbox failure over later classes", () => {
     const error = classifyEmulatorExitOutput(`${MPROTECT}\nqcow2: image is corrupt`);
     expect(error?.message).toBe(sandboxFailure(MPROTECT)?.message);
