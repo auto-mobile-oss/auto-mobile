@@ -205,14 +205,31 @@ fi
 
 # Validate the marketplace from the repository root and the plugin from its own
 # root, the directory the runtime loads it from.
+# An older CLI rejects manifest keys the pinned one accepts (the plugin "icon",
+# #19466), so a failure from a CLI older than CI's pin says so.
+cli_version_hint() {
+  local installer pin current
+  installer="$(dirname "${BASH_SOURCE[0]}")/../ci/install-claude-code.sh"
+  pin="$(sed -n 's/^CLAUDE_CODE_VERSION="\(.*\)"$/\1/p' "$installer")"
+  current="$(claude --version 2>/dev/null | awk '{print $1}')"
+  if [[ -z "$pin" || -z "$current" || "$current" == "$pin" ]]; then
+    return
+  fi
+  if [[ "$(printf '%s\n%s\n' "$current" "$pin" | sort -V | head -n 1)" == "$current" ]]; then
+    echo "Note: claude ${current} is older than ${pin}, the version CI validates with; install it with scripts/ci/install-claude-code.sh and put its directory first on PATH"
+  fi
+}
+
 if command -v claude &>/dev/null; then
   echo "Running Claude CLI validation..."
   if ! claude plugin validate .; then
     echo "ERROR: Claude CLI marketplace validation failed"
+    cli_version_hint
     exit 1
   fi
   if ! claude plugin validate "$PLUGIN_DIR"; then
     echo "ERROR: Claude CLI plugin validation failed"
+    cli_version_hint
     exit 1
   fi
   # The plugin directory profile also requires its README and icon.
@@ -220,6 +237,7 @@ if command -v claude &>/dev/null; then
   if [[ "$validate_help" == *"--profile"* ]]; then
     if ! claude plugin validate --profile directory "$PLUGIN_DIR"; then
       echo "ERROR: Claude CLI plugin directory profile validation failed"
+      cli_version_hint
       exit 1
     fi
   else

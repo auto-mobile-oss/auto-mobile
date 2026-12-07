@@ -268,6 +268,14 @@ export class PerformanceTraceManager {
     return this.hasTraceOnDevice(deviceId, sessionUuid);
   }
 
+  /** Whether any trace is recording, or still starting, on a device, whoever owns it (#18968). */
+  isRecordingOnDevice(deviceId: string): boolean {
+    return (
+      this.starting.has(deviceId) ||
+      [...this.active.values()].some((trace) => trace.device.deviceId === deviceId)
+    );
+  }
+
   private hasTraceOnDevice(deviceId: string, owner: string | undefined): boolean {
     const start = this.starting.get(deviceId);
     if (start && start.ownerSessionUuid === owner) {

@@ -23,7 +23,8 @@
  * `deriveIosSharedEmitFiles`), so a missed delegate cannot go unscanned.
  */
 
-import { readFileSync } from "fs";
+import { existsSync, readFileSync } from "fs";
+import { parseSync } from "oxc-parser";
 import { dirname, resolve } from "path";
 import ts from "typescript";
 
@@ -465,22 +466,18 @@ export function scanFile(file: string, source: string): FileScanResult {
  * Extract the module specifiers imported by a source file (static `import` + `export
  * from` only; dynamic `import()` is not followed — the iOS client uses none for
  * delegates). Returns raw specifier strings (e.g. `"../shared/SharedTextDelegate"`).
+ * The graph walk reads every first-party module (about 4,000), so this uses oxc's
+ * module record instead of a full TypeScript parse (#19317).
  */
 export function extractImportSpecifiers(source: string, file: string): string[] {
-  const sourceFile = parseSourceFile(file, source);
-  const specifiers: string[] = [];
-  const visit = (node: ts.Node): void => {
-    if (
-      (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
-      node.moduleSpecifier &&
-      ts.isStringLiteralLike(node.moduleSpecifier)
-    ) {
-      specifiers.push(node.moduleSpecifier.text);
-    }
-    ts.forEachChild(node, visit);
-  };
-  visit(sourceFile);
-  return specifiers;
+  const { module } = parseSync(file, source);
+  const imports = module.staticImports.map((entry) => entry.moduleRequest.value);
+  const reExports = module.staticExports.flatMap((entry) =>
+    entry.entries.flatMap((exported) =>
+      exported.moduleRequest ? [exported.moduleRequest.value] : [],
+    ),
+  );
+  return [...new Set([...imports, ...reExports])];
 }
 
 /** Resolve a relative module specifier to an absolute `.ts` path, if it exists. */
@@ -490,15 +487,7 @@ function resolveTsModule(fromFile: string, specifier: string): string | null {
   }
   const base = resolve(dirname(fromFile), specifier);
   const candidates = [`${base}.ts`, resolve(base, "index.ts")];
-  for (const candidate of candidates) {
-    try {
-      readFileSync(candidate, "utf8");
-      return candidate;
-    } catch {
-      // Not this candidate; try the next. Missing module is expected during probing.
-    }
-  }
-  return null;
+  return candidates.find((candidate) => existsSync(candidate)) ?? null;
 }
 
 /**
@@ -530,7 +519,7 @@ export function deriveIosSharedEmitFiles(entry: string, sharedDir: string): stri
       source = readFileSync(file, "utf8");
     } catch {
       // A resolved-but-unreadable module is unexpected; skip it rather than crash the
-      // scan. resolveTsModule already confirmed readability, so this is belt-and-braces.
+      // scan. resolveTsModule already confirmed it exists, so this is belt-and-braces.
       return;
     }
 

@@ -5,6 +5,7 @@ import {
   exactWeightShares,
   repeatInstanceChildren,
   withColumnHeights,
+  withMeasuredColumnHeights,
 } from "../../../../src/features/prototype/web/webIncomingHeight";
 import {
   CAPPED_SHRINK,
@@ -520,4 +521,33 @@ test("the safe-area inset hint never reaches the CSS (#16720)", () => {
   const context = { mode: "light" as const, palette: new Map() };
   const hinted = { [SAFE_INSET_KEY]: { top: 48, bottom: 24 } };
   expect(nodeCss(hinted, context)).toEqual(nodeCss({}, context));
+});
+
+test("a default or inferred fill takes what is left once the column names it its taker (#19522)", () => {
+  const dp = (height: number) => ({ type: "box", style: { height: { dp: height } } });
+  const weighted = { type: "box", style: { weight: 1 } };
+  // A pager fills by default: as the column's taker it leaves later siblings and weights nothing.
+  expect(columnChildHeights([dp(10), { type: "pager" }, dp(20), weighted], 100, 0, 1)).toEqual([
+    100, 90, 0, 0,
+  ]);
+  // Without a taker the pager wraps (counts as 0), as before.
+  expect(columnChildHeights([dp(10), { type: "pager" }, dp(20)], 100, 0)).toEqual([100, 90, 90]);
+});
+
+test("column[pager, row(aspectRatio)] under a sheet height hands the row 0 (#19522)", () => {
+  const column: Raw = {
+    type: "column",
+    children: [
+      { type: "pager", id: "pages", children: [{ type: "text", text: "One" }] },
+      { type: "row", style: { aspectRatio: 2 }, children: [{ type: "text", text: "Two" }] },
+      { type: "box", style: { weight: 1 } },
+    ],
+  };
+  const fillsHeight = (index: number) => index === 0;
+  const sized = withMeasuredColumnHeights(column, "root", prepare, { content: 600, fillsHeight });
+  expect(childrenOf(sized).map(heightOf)).toEqual([600, 0, 0]);
+  // With no fill predicate (iOS, or an unbounded column) the static model is unchanged.
+  expect(childrenOf(withColumnHeights(column, "root", prepare, 600)).map(heightOf)).toEqual([
+    600, 600, 600,
+  ]);
 });

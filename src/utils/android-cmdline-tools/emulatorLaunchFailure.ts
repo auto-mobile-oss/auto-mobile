@@ -130,7 +130,48 @@ export function detectDisplayError(output: string): {
   return { isDisplayError: false };
 }
 
+/**
+ * The emulator needs about 7.2 GB free beside the AVD to create its userdata partition, whatever
+ * data partition size is configured, and exits with this FATAL after its own preflight passed
+ * (#18992).
+ */
+export function detectInsufficientDiskSpace(output: string): {
+  isInsufficient: boolean;
+  availableMb?: number;
+  neededMb?: number;
+  avdPath?: string;
+  message?: string;
+  suggestion?: string;
+} {
+  const match = output.match(
+    /Not enough space to create userdata partition\.\s*Available:\s*([\d.]+)\s*MB at (.+?), need ([\d.]+)\s*MB/,
+  );
+  if (!match) {
+    return { isInsufficient: false };
+  }
+  const availableMb = Number.parseFloat(match[1]);
+  const avdPath = match[2];
+  const neededMb = Number.parseFloat(match[3]);
+  const shortfallMb = Math.max(neededMb - availableMb, 0);
+  return {
+    isInsufficient: true,
+    availableMb,
+    neededMb,
+    avdPath,
+    message:
+      `Not enough free disk space for the AVD's userdata partition: ${availableMb.toFixed(2)} MB ` +
+      `free at ${avdPath}, the emulator needs ${neededMb.toFixed(2)} MB`,
+    suggestion:
+      `Free at least ${shortfallMb.toFixed(2)} MB on the filesystem that holds ${avdPath}, or set ` +
+      "ANDROID_AVD_HOME to a directory on a filesystem with more free space. The emulator asks " +
+      "for this space whatever disk.dataPartition.size or -partition-size says.",
+  };
+}
+
 export function launchFailureCategory(output: string): LaunchFailureCategory | undefined {
+  if (detectInsufficientDiskSpace(output).isInsufficient) {
+    return "insufficient_disk_space";
+  }
   if (/error while loading shared libraries/i.test(output)) {
     return "missing_shared_library";
   }

@@ -58,7 +58,7 @@ describe("FileVisualBaselineStore (#14083)", () => {
   test("write then read round-trips the PNG and profile under a per-profile path", async () => {
     const fs = memoryFs();
     const store = new FileVisualBaselineStore(() => "/root", fs);
-    const written = await store.write("login", LIGHT, Buffer.from("png"), "t0");
+    const written = await store.write("login", LIGHT, Buffer.from("png"), { recordedAt: "t0" });
     expect(written.path).toBe(underRoot("login", "ios-1179x2556-d3-fna-light.png"));
     const read = await store.read("login", LIGHT);
     expect(read?.png.toString()).toBe("png");
@@ -78,10 +78,26 @@ describe("FileVisualBaselineStore (#14083)", () => {
       fontScale: null,
       theme: null,
     };
-    const written = await store.write("home", tv, Buffer.from("tv"), "t0");
+    const written = await store.write("home", tv, Buffer.from("tv"), { recordedAt: "t0" });
     expect(written.path).toBe(underRoot("home", "tvos-3840x2160-dna-fna-na.png"));
     expect((await store.read("home", tv))?.profile).toEqual(tv);
     expect(await store.otherProfiles("home", LIGHT)).toEqual([tv]);
+  });
+
+  test("text nodes round-trip in the profile sidecar and add no other profile (#18970)", async () => {
+    const store = new FileVisualBaselineStore(() => "/root", memoryFs());
+    const texts = [
+      { text: "Sign in", bounds: { left: 1, top: 2, right: 3, bottom: 4 }, id: "title" },
+    ];
+    await store.write("login", LIGHT, Buffer.from("png"), { recordedAt: "t0", texts });
+    expect((await store.read("login", LIGHT))?.texts).toEqual(texts);
+    expect(await store.otherProfiles("login", LIGHT)).toEqual([]);
+  });
+
+  test("a baseline recorded without text nodes reads without them (#18970)", async () => {
+    const store = new FileVisualBaselineStore(() => "/root", memoryFs());
+    await store.write("login", LIGHT, Buffer.from("png"), { recordedAt: "t0" });
+    expect(await store.read("login", LIGHT)).not.toHaveProperty("texts");
   });
 
   test("a missing baseline reads as null and has no other profiles", async () => {
@@ -93,15 +109,15 @@ describe("FileVisualBaselineStore (#14083)", () => {
   test("otherProfiles lists the profiles recorded besides this one", async () => {
     const store = new FileVisualBaselineStore(() => "/root", memoryFs());
     const dark = { ...LIGHT, theme: "dark" };
-    await store.write("login", LIGHT, Buffer.from("a"), "t0");
-    await store.write("login", dark, Buffer.from("b"), "t1");
+    await store.write("login", LIGHT, Buffer.from("a"), { recordedAt: "t0" });
+    await store.write("login", dark, Buffer.from("b"), { recordedAt: "t1" });
     expect(await store.otherProfiles("login", LIGHT)).toEqual([dark]);
   });
 
   test("a corrupt sidecar is an error, not a silently different profile", async () => {
     const fs = memoryFs();
     const store = new FileVisualBaselineStore(() => "/root", fs);
-    await store.write("login", LIGHT, Buffer.from("a"), "t0");
+    await store.write("login", LIGHT, Buffer.from("a"), { recordedAt: "t0" });
     fs.files.set(
       underRoot("login", "ios-1179x2556-d3-fna-light.json"),
       Buffer.from('{"profile":{}}'),

@@ -96,8 +96,8 @@ import {
   rowRepeatMeasured,
   scrollChildPatch,
 } from "./webRowAspect";
-import { repeatInstanceChildren, withColumnHeights } from "./webIncomingHeight";
-import { columnSequentialChildren } from "./webColumnMeasure";
+import { repeatInstanceChildren, withMeasuredColumnHeights } from "./webIncomingHeight";
+import { columnSequentialChildren, sequentialColumnFills } from "./webColumnMeasure";
 
 /** A node the web renderer drew as a labelled placeholder instead of its real content. */
 export interface UnsupportedWebNode {
@@ -432,10 +432,20 @@ function lineFillAxes(
 
 const prepareIn = (s: WebRenderScope) => (e: unknown, at: string) => preparedNode(e, s, at)?.styled;
 
-/** A column or card whose children carry the height share it hands each (see withColumnHeights). */
+/** The fill predicate of a column that measures its children in order (see sequentialColumnFills). */
+const sequentialFills = (node: Raw, scope: WebRenderScope, path: string) =>
+  sequentialColumnFills(node, scope.style, (entry, index) =>
+    childFillAxes(entry, scope, `${path}.children[${index}]`).includes("height"),
+  );
+
+/** A column or card whose children carry the height share it hands each (see withMeasuredColumnHeights). */
 const columnSized = (raw: Raw, scope: WebRenderScope, path: string) => {
   const bound = contentHeightBound(raw.style, scope.heightBound);
-  return withColumnHeights(raw, path, prepareIn(child(scope, {})), bound);
+  const inner = child(scope, {});
+  return withMeasuredColumnHeights(raw, path, prepareIn(inner), {
+    content: bound,
+    fillsHeight: sequentialFills(raw, inner, path),
+  });
 };
 
 const line =
@@ -474,27 +484,17 @@ const line =
 
 /**
  * A column or card with its children measured in order, as Compose's Column measures them (see
- * columnSequentialChildren). Only under a bounded height, where a filling child has height left to
- * take, and only on Android: SwiftUI's VStack shares the height with its flexible siblings
- * instead. A repeat column's children are one template, so they stay as authored. Fill axes are
- * worked out only up to the first child that takes the height.
+ * columnSequentialChildren), when sequentialFills applies. Fill axes are worked out only up to the
+ * first child that takes the height.
  */
 function columnMeasured(node: Raw, inner: WebRenderScope, path: string, spacing: number): Raw {
-  if (
-    inner.style.platform === "ios" ||
-    inner.style.unboundedHeight === true ||
-    node.repeat !== undefined ||
-    !Array.isArray(node.children) ||
-    node.children.length < 2
-  ) {
+  const fills = sequentialFills(node, inner, path);
+  if (!fills || !Array.isArray(node.children)) {
     return node;
   }
   const entries: unknown[] = node.children;
-  const at = (index: number) => `${path}.children[${index}]`;
   const prepare = inFlow(prepareIn(inner));
-  const nodes = entries.map((entry, index) => prepare(entry, at(index)));
-  const fills = (index: number) =>
-    childFillAxes(entries[index], inner, at(index)).includes("height");
+  const nodes = entries.map((entry, index) => prepare(entry, `${path}.children[${index}]`));
   const measured = columnSequentialChildren(entries, nodes, fills, spacing);
   return measured === entries ? node : { ...node, children: measured };
 }

@@ -629,6 +629,8 @@ export class ScrollUntilVisible {
             // the display fence checks; after a fold it passes once it is at the new revision.
             previousObservation: lastObservation,
             deferPostActionScreenshot: true,
+            // The search matches its target in this read, so a recording trace cannot skip it.
+            requiresPostActionObservation: true,
             observationTimestampProvider: () => iosDispatchTimestamp,
             predictionContext: {
               toolName: "swipeOn",

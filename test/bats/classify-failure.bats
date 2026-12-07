@@ -276,6 +276,28 @@ JSON
   [[ "$output" != *"RERUN-DONT-FIX"* ]]
 }
 
+@test "a foojay-resolver-convention plugin resolution flap classifies as rerun (#18946)" {
+  fixture="$BATS_TEST_TMPDIR/issue-18946-run.json"
+  cat > "$fixture" <<'JSON'
+{"headBranch":"main","jobs":[{"databaseId":64,"name":"JVM Consumer Checks","conclusion":"failure","steps":[{"name":"Run ./.github/actions/gradle-task-run","conclusion":"failure"}]}]}
+JSON
+  local gradle_log=$'* What went wrong:\nPlugin [id: \'org.gradle.toolchains.foojay-resolver-convention\', version: \'1.0.0\'] was not found in any of the following sources:\n- Gradle Core Plugins (plugin is not in \'org.gradle\' namespace)'
+  run env PATH="$FAKE_BIN:$PATH" CLASSIFY_FIXTURE="$fixture" FAKE_ANNOTATION='Process completed with exit code 1.' FAKE_NO_TIMESTAMP_LOG="$gradle_log" bash "$SCRIPT" 610
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"JVM Consumer Checks → "*"RERUN-DONT-FIX — Gradle could not resolve the foojay-resolver-convention settings plugin"* ]]
+}
+
+@test "a missing plugin other than foojay-resolver-convention stays unclassified (#18946)" {
+  fixture="$BATS_TEST_TMPDIR/issue-18946-other-run.json"
+  cat > "$fixture" <<'JSON'
+{"headBranch":"main","jobs":[{"databaseId":64,"name":"JVM Consumer Checks","conclusion":"failure","steps":[{"name":"Run ./.github/actions/gradle-task-run","conclusion":"failure"}]}]}
+JSON
+  local gradle_log=$'* What went wrong:\nPlugin [id: \'dev.example.missing\', version: \'1.0.0\'] was not found in any of the following sources:'
+  run env PATH="$FAKE_BIN:$PATH" CLASSIFY_FIXTURE="$fixture" FAKE_ANNOTATION='Process completed with exit code 1.' FAKE_NO_TIMESTAMP_LOG="$gradle_log" bash "$SCRIPT" 611
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"RERUN-DONT-FIX"* ]]
+}
+
 @test "a WHEP artifact-download GetSignedArtifactURL reset classifies as rerun (#17369)" {
   fixture="$BATS_TEST_TMPDIR/issue-17369-run.json"
   cat > "$fixture" <<'JSON'

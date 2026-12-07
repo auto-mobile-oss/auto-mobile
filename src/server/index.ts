@@ -113,6 +113,8 @@ import {
   registerDeviceConditionAttestationSource,
 } from "./deviceConditionTool";
 import { startupBenchmark } from "../utils/startupBenchmark";
+import { NetworkState } from "../utils/NetworkState";
+import { registerTraceQuietObserveSeams } from "./performanceTraceTools";
 import {
   type SessionToolSelectionService,
   validateConfiguredToolSelectionDefaults,
@@ -412,6 +414,12 @@ function registerDeviceConditionSeams(featureFlags: FeatureFlagReader): void {
   registerDeviceConditionAttestationSource((device) => AndroidCtrlProxyClient.getInstance(device));
 }
 
+/** Seams that read server singletons, which only this composition root resolves (#11806). */
+function registerServerSeams(): void {
+  registerDeviceConditionSeams(FeatureFlagService.getInstance());
+  registerTraceQuietObserveSeams(FeatureFlagService.getInstance(), NetworkState.getInstance());
+}
+
 export const createMcpServer = (options: McpServerOptions = {}): McpServer => {
   ToolRegistry.setMutationRecording(
     createRecording(defaultDaemonContext, {
@@ -437,7 +445,7 @@ export const createMcpServer = (options: McpServerOptions = {}): McpServer => {
   const daemonMode = options.daemonMode ?? false;
   const toolSelectionProfileRegistry =
     options.toolSelectionProfileRegistry ?? defaultToolSelectionProfileRegistry;
-  registerDeviceConditionSeams(FeatureFlagService.getInstance());
+  registerServerSeams();
   void FeatureFlagService.getInstance()
     .initialize()
     .catch((error) => {

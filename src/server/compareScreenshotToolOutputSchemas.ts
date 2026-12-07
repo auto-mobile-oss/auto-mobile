@@ -11,6 +11,34 @@ const profileSchema = z
   })
   .passthrough();
 
+const boundsSchema = z.object({
+  left: z.number(),
+  top: z.number(),
+  right: z.number(),
+  bottom: z.number(),
+});
+
+/** `summary: true` on a comparison (#18970). */
+const summarySchema = z
+  .object({
+    regions: z.array(z.object({ bounds: boundsSchema, pixels: z.number() })),
+    totalRegions: z.number(),
+    textChanges: z
+      .array(
+        z.object({
+          kind: z.enum(["changed", "moved", "appeared", "disappeared"]),
+          text: z.string(),
+          previousText: z.string().optional(),
+          bounds: boundsSchema,
+          previousBounds: boundsSchema.optional(),
+        }),
+      )
+      .optional(),
+    totalTextChanges: z.number().optional(),
+    textChangesUnavailable: z.string().optional(),
+  })
+  .passthrough();
+
 /** Every compareScreenshot outcome; `failed` is returned with `isError`. */
 export const compareScreenshotResultSchema = z
   .object({
@@ -32,5 +60,6 @@ export const compareScreenshotResultSchema = z
       .optional(),
     error: z.string().optional(),
     otherProfiles: z.array(profileSchema).optional(),
+    summary: summarySchema.optional(),
   })
   .passthrough();

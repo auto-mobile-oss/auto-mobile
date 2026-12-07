@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import {
   CompareScreenshot,
+  SUMMARY_BASELINE_TEXT_UNAVAILABLE,
+  SUMMARY_CAPTURE_TEXT_UNAVAILABLE,
   type CompareScreenshotRequest,
   type VisualScreen,
 } from "../../../src/features/visual/CompareScreenshot";
@@ -172,5 +174,75 @@ describe("CompareScreenshot (#14083)", () => {
       "Baseline name",
     );
     expect(captured).toBe(false);
+  });
+
+  describe("summary (#18970)", () => {
+    const price = { text: "$3.00", bounds: { left: 1, top: 1, right: 9, bottom: 3 }, id: "price" };
+    const footer = { text: "Footer", bounds: { left: 0, top: 18, right: 10, bottom: 20 } };
+    const withTexts = (png: Buffer, texts: VisualScreen["texts"]): VisualScreen => ({
+      ...screen(png),
+      ...(texts ? { texts } : {}),
+    });
+
+    test("record keeps the compared region's text nodes", async () => {
+      current = withTexts(solidPng(10, 20, LIGHT), [price, footer]);
+      await run({ mode: "record", target: { rect: { left: 0, top: 0, right: 10, bottom: 10 } } });
+      expect([...store.baselines.values()][0]?.texts).toEqual([price]);
+    });
+
+    test("lists the changed region and the changed text", async () => {
+      current = withTexts(solidPng(10, 20, LIGHT), [price, footer]);
+      await run({ mode: "record" });
+      current = withTexts(
+        solidPng(10, 20, LIGHT, [
+          { x: 2, y: 2, color: RED },
+          { x: 3, y: 2, color: RED },
+        ]),
+        [{ ...price, text: "$4.00" }, footer],
+      );
+      const result = await run({ mode: "compare", summary: true });
+      expect(result).toMatchObject({
+        status: "compared",
+        match: false,
+        summary: {
+          regions: [{ bounds: { left: 2, top: 2, right: 4, bottom: 3 }, pixels: 2 }],
+          totalRegions: 1,
+          textChanges: [
+            { kind: "changed", text: "$4.00", previousText: "$3.00", bounds: price.bounds },
+          ],
+          totalTextChanges: 1,
+        },
+      });
+    });
+
+    test("an unchanged screen has an empty summary", async () => {
+      current = withTexts(solidPng(10, 20, LIGHT), [price]);
+      await run({ mode: "record" });
+      const result = await run({ mode: "compare", summary: true });
+      expect(result).toMatchObject({
+        match: true,
+        summary: { regions: [], totalRegions: 0, textChanges: [], totalTextChanges: 0 },
+      });
+    });
+
+    test("says why text is not compared", async () => {
+      current = screen(solidPng(10, 20, LIGHT));
+      await run({ mode: "record" });
+      current = withTexts(solidPng(10, 20, LIGHT), [price]);
+      expect(await run({ mode: "compare", summary: true })).toMatchObject({
+        summary: { textChangesUnavailable: SUMMARY_BASELINE_TEXT_UNAVAILABLE },
+      });
+      current = withTexts(solidPng(10, 20, LIGHT), [price]);
+      await run({ mode: "record" });
+      current = screen(solidPng(10, 20, LIGHT));
+      expect(await run({ mode: "compare", summary: true })).toMatchObject({
+        summary: { textChangesUnavailable: SUMMARY_CAPTURE_TEXT_UNAVAILABLE },
+      });
+    });
+
+    test("no summary unless asked", async () => {
+      await run({ mode: "record" });
+      expect(await run({ mode: "compare" })).not.toHaveProperty("summary");
+    });
   });
 });

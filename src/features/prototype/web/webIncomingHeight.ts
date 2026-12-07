@@ -1,5 +1,6 @@
 import { record, type Raw } from "../prototypeTemplate";
 import { inFlow, ownHeight, verticalPadding, type PrepareChild } from "./webRowAspect";
+import { columnTaker } from "./webColumnMeasure";
 import { INCOMING_ALLOCATED_KEY, INCOMING_HEIGHT_KEY, INCOMING_SHARE_BOUND_KEY } from "./webStyle";
 
 const weightOf = (node: Raw | undefined): number | undefined => {
@@ -82,25 +83,28 @@ function weightShares(nodes: readonly Raw[], free: number): Map<Raw, number> {
  * layout. Hidden children (undefined) get no height.
  *
  * CSS gives a `fill` child `flex: 1 1 auto`, which shares the height with its weighted siblings;
- * the bound follows Compose instead, where the `fill` child takes it all.
+ * the bound follows Compose instead, where the `fill` child takes it all. `taker` is the index of
+ * the child the column's taker detector names (see columnTaker): a default or inferred fill, such
+ * as a pager, takes what is left too, as the CSS hints measure it (#19522).
  */
 export function columnChildHeights(
   children: readonly (Raw | undefined)[],
   content: number,
   spacing: number,
+  taker = -1,
 ): (number | undefined)[] {
   const visible = children.filter((node): node is Raw => node !== undefined);
   const gaps = spacing * Math.max(0, visible.length - 1);
   const heights: (number | undefined)[] = [];
   let before = 0;
   let used = 0;
-  for (const node of children) {
+  for (const [index, node] of children.entries()) {
     if (!node || weightOf(node) !== undefined) {
       heights.push(undefined);
       continue;
     }
     const incoming = Math.max(0, content - before);
-    const taken = takenHeight(node, incoming);
+    const taken = index === taker ? incoming : takenHeight(node, incoming);
     heights.push(incoming);
     before += taken + spacing;
     used += taken;
@@ -188,6 +192,26 @@ export function withColumnHeights(
   prepare: PrepareChild,
   content: number | undefined,
 ): Raw {
+  return withMeasuredColumnHeights(node, path, prepare, { content });
+}
+
+/** How a column measures its children: its content height, and its fill predicate when it has one. */
+export interface ColumnMeasureInput {
+  readonly content: number | undefined;
+  /**
+   * When the column measures its children in order (see columnSequentialChildren), whether the
+   * child at an index fills the height, so the taker it names takes what is left here too.
+   */
+  readonly fillsHeight?: (index: number) => boolean;
+}
+
+/** withColumnHeights, with the taker the column's fill predicate names (#19522). */
+export function withMeasuredColumnHeights(
+  node: Raw,
+  path: string,
+  prepare: PrepareChild,
+  { content, fillsHeight }: ColumnMeasureInput,
+): Raw {
   const { children } = node;
   const parent = COLUMN_PARENTS.get(node.type);
   if (!parent || node.repeat !== undefined || !Array.isArray(children) || content === undefined) {
@@ -199,6 +223,7 @@ export function withColumnHeights(
     prepared,
     content,
     parent.spacing && typeof spacing === "number" ? spacing : 0,
+    fillsHeight ? columnTaker(prepared, fillsHeight) : -1,
   );
   const exact = exactWeightShares(prepared);
   return {

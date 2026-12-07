@@ -12,6 +12,7 @@ import type {
 import type { Window } from "../observe/interfaces/Window";
 import { PredictionAnalyzer } from "../observe/PredictionAnalyzer";
 import { type StaleDisplayDetails } from "../observe/StaleDisplayError";
+import type { PostActionObservationGate } from "../performanceTrace/traceQuietObserve";
 import type { ActionClockSkewProvider } from "./ActionClockSkewCache";
 
 export interface ProgressCallback {
@@ -83,6 +84,8 @@ export interface BaseVisualChangeOptions {
   /** Fallback rendered-display revision reader when `displayFence` does not supply one. */
   renderedDisplayRevision?: RenderedDisplayRevisionReader;
   displayFence?: DisplayFenceDependencies;
+  /** Whether an interaction skips its post-action reads; defaults to quiet trace observation (#18968). */
+  postActionObservationGate?: PostActionObservationGate;
 }
 
 export function resolveDisplayReaders(

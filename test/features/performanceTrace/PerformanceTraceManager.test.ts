@@ -105,6 +105,23 @@ describe("PerformanceTraceManager (#14102)", () => {
     expect(traces.activeTraceIds()).toEqual([]);
   });
 
+  test("reports a device as recording from its start until its stop, for any owner (#18968)", async () => {
+    const { manager: traces, recorder } = manager();
+    let releaseStart!: () => void;
+    recorder.startGate = new Promise<void>((resolve) => {
+      releaseStart = resolve;
+    });
+    expect(traces.isRecordingOnDevice("emulator-5554")).toBe(false);
+    const starting = traces.start(pixel, hitches);
+    expect(traces.isRecordingOnDevice("emulator-5554")).toBe(true);
+    releaseStart();
+    await starting;
+    expect(traces.isRecordingOnDevice("emulator-5554")).toBe(true);
+    expect(traces.isRecordingOnDevice("emulator-5556")).toBe(false);
+    await traces.stop("trace-t-1");
+    expect(traces.isRecordingOnDevice("emulator-5554")).toBe(false);
+  });
+
   test("allows one recorder per device", async () => {
     const { manager: traces } = manager();
     await traces.start(pixel, hitches);
