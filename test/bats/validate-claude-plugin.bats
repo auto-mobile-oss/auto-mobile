@@ -32,6 +32,10 @@ write_claude_stub() {
   cat > "${BIN_DIR}/claude" <<'SH'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >> "$CLAUDE_LOG"
+if [[ "$*" == "--version" ]]; then
+  echo "${CLAUDE_STUB_VERSION:-99.0.0} (Claude Code)"
+  exit 0
+fi
 if [[ " $* " == *" --help "* ]]; then
   if [[ "${CLAUDE_STUB_HAS_PROFILE:-1}" == "1" ]]; then
     echo "  --profile <name>  Also exit 1 when the plugin directory would refuse it"
@@ -154,6 +158,28 @@ JSON
 
   [ "$status" -eq 1 ]
   [[ "$output" == *"Claude CLI marketplace validation failed"* ]]
+}
+
+@test "a failing CLI older than the CI pin names both versions and the installer (#19466)" {
+  export CLAUDE_STUB_STATUS=1 CLAUDE_STUB_VERSION=2.1.81
+  local pin
+  pin="$(sed -n 's/^CLAUDE_CODE_VERSION="\(.*\)"$/\1/p' "${REPO_ROOT}/scripts/ci/install-claude-code.sh")"
+
+  run_validator
+
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"Claude CLI marketplace validation failed"* ]]
+  [[ "$output" == *"claude 2.1.81 is older than ${pin}"* ]]
+  [[ "$output" == *"scripts/ci/install-claude-code.sh"* ]]
+}
+
+@test "a failing CLI at or past the CI pin gets no version hint" {
+  export CLAUDE_STUB_STATUS=1 CLAUDE_STUB_VERSION=99.0.0
+
+  run_validator
+
+  [ "$status" -eq 1 ]
+  [[ "$output" != *"is older than"* ]]
 }
 
 @test "a failing plugin directory profile run fails the check (#16963)" {

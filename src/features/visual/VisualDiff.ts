@@ -1,5 +1,6 @@
 import pixelmatch from "pixelmatch";
 import { PNG } from "pngjs";
+import { changedRegions, type ChangedRegions } from "./visualDiffSummary";
 
 /** A pixel rectangle inside the compared image: left/top inclusive, right/bottom exclusive. */
 export interface PixelRect {
@@ -16,6 +17,8 @@ export interface VisualDiffOptions {
   perPixelDelta?: number;
   /** Largest share of compared pixels that may differ and still match (default 0). */
   pixelRatio?: number;
+  /** Also group the differing pixels into connected regions (#18970). */
+  summary?: boolean;
 }
 
 export interface VisualDiffResult {
@@ -28,6 +31,8 @@ export interface VisualDiffResult {
   diffRatio: number;
   /** PNG of the differences, only when they do not match. */
   diffPng?: Buffer;
+  /** The differing pixels' connected regions, only with `summary` and some differing pixel. */
+  regions?: ChangedRegions;
 }
 
 export const DEFAULT_PER_PIXEL_DELTA = 0.1;
@@ -78,6 +83,10 @@ export function diffPngs(
   });
   const diffRatio = comparedPixels === 0 ? 0 : diffPixels / comparedPixels;
   const match = diffRatio <= (options.pixelRatio ?? DEFAULT_PIXEL_RATIO);
+  const regions =
+    options.summary && diffPixels > 0
+      ? differingRegions(a.data, b.data, { width, height, ignoreMask, options })
+      : undefined;
   return {
     match,
     width,
@@ -86,5 +95,34 @@ export function diffPngs(
     comparedPixels,
     diffRatio,
     ...(match ? {} : { diffPng: PNG.sync.write(diff) }),
+    ...(regions ? { regions } : {}),
   };
+}
+
+/**
+ * The same comparison drawn as a mask: pixelmatch paints only differing pixels (anti-aliased
+ * ones are left out, as in the count), so each opaque pixel is one counted difference.
+ */
+function differingRegions(
+  baseline: Uint8Array,
+  current: Uint8Array,
+  {
+    width,
+    height,
+    ignoreMask,
+    options,
+  }: { width: number; height: number; ignoreMask: Uint8Array; options: VisualDiffOptions },
+): ChangedRegions {
+  const drawn = new Uint8Array(width * height * 4);
+  pixelmatch(baseline, current, drawn, width, height, {
+    threshold: options.perPixelDelta ?? DEFAULT_PER_PIXEL_DELTA,
+    includeAA: false,
+    ignoreMask,
+    diffMask: true,
+  });
+  const mask = new Uint8Array(width * height);
+  for (let pixel = 0; pixel < mask.length; pixel++) {
+    mask[pixel] = drawn[pixel * 4 + 3] === 0 ? 0 : 1;
+  }
+  return changedRegions(mask, width, height);
 }

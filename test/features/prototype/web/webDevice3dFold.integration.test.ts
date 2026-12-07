@@ -190,6 +190,86 @@ describeBrowser("3D fold postures in headless Chromium (#16458)", () => {
     );
   }
 
+  for (const { frame } of FOLDS) {
+    test(
+      `${frame} closes onto the cover view drawn on the leaf's outside face at the cover frame's size`,
+      async () => {
+        const { page, errors } = await open(browser, webSpecPage(spec, `cover-${frame}`, frame));
+        try {
+          const before = await shownViewHtml(page);
+          // One step out, so the screenshots show the whole folded device.
+          await page.click('[data-control="zoom-out"]');
+          await page.click('[data-control="3d"]');
+          await page.waitForFunction(() =>
+            document
+              .querySelector<HTMLElement>("[data-orbit]")
+              ?.style.transform.includes("rotateY(30deg)"),
+          );
+          mkdirSync(OUT_DIR, { recursive: true });
+          for (const posture of ["half_opened", "closed"]) {
+            await page.selectOption('[data-control="posture"]', posture);
+            await settledFold(page);
+            writeFileSync(
+              join(OUT_DIR, `${frame}--cover--${posture}.png`),
+              await page.screenshot({ animations: "disabled", caret: "hide" }),
+            );
+          }
+          const cover = await page.evaluate(() => {
+            const clone = document.querySelector<HTMLElement>(
+              "[data-leaf] [data-back] [data-cover]",
+            );
+            const back = clone?.parentElement;
+            return {
+              posture: clone?.dataset.posture ?? "",
+              inert: clone?.inert ?? false,
+              hidden: clone?.closest('[aria-hidden="true"]') !== null,
+              size: { width: clone?.offsetWidth ?? 0, height: clone?.offsetHeight ?? 0 },
+              // How far the clone's centre sits from the back plate's, in the leaf's own px.
+              offCentre: {
+                x:
+                  parseFloat(clone?.style.left ?? "") +
+                  (clone?.offsetWidth ?? 0) / 2 -
+                  (back?.offsetWidth ?? 0) / 2,
+                y:
+                  parseFloat(clone?.style.top ?? "") +
+                  (clone?.offsetHeight ?? 0) / 2 -
+                  (back?.offsetHeight ?? 0) / 2,
+              },
+              shown: document.querySelector<HTMLElement>("[data-view]:not([hidden])")?.dataset
+                .posture,
+            };
+          });
+          // The cover view's frame, not the folding inner panel's, while the shown view stays open.
+          expect(cover.posture).toBe("closed");
+          expect({ inert: cover.inert, hidden: cover.hidden }).toEqual({
+            inert: true,
+            hidden: true,
+          });
+          expect(cover.shown).not.toBe("closed");
+          // Centred on the leaf's outside face at its own size.
+          expect(Math.abs(cover.offCentre.x)).toBeLessThan(1);
+          expect(Math.abs(cover.offCentre.y)).toBeLessThan(1);
+          await page.click('[data-control="3d"]');
+          await page.waitForFunction(() => !document.querySelector("[data-orbit]"));
+          expect(await page.evaluate(() => document.querySelector("[data-cover]"))).toBeNull();
+          expect(await shownViewHtml(page)).toBe(before);
+          // The 2D page's closed view draws the cover frame at the size the leaf drew it.
+          await page.selectOption('[data-control="layout-posture"]', "closed");
+          const cover2d = await page.evaluate(() => {
+            const shown = document.querySelector<HTMLElement>("[data-view]:not([hidden])");
+            const frame2d = shown?.firstElementChild as HTMLElement | null | undefined;
+            return { width: frame2d?.offsetWidth ?? -1, height: frame2d?.offsetHeight ?? -1 };
+          });
+          expect(cover.size).toEqual(cover2d);
+          expect(errors).toEqual([]);
+        } finally {
+          await page.close();
+        }
+      },
+      CASE_TIMEOUT_MS,
+    );
+  }
+
   test(
     "a reflow keeps the user's zoom and pan, through 3D and back to 2D",
     async () => {

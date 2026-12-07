@@ -17,6 +17,10 @@ import {
   BoundSessionHeartbeat,
   type BoundSessionHeartbeatPort,
 } from "../proxy/BoundSessionHeartbeat";
+import {
+  AdoptedSessionIdleRelease,
+  type AdoptedSessionIdleReleasePort,
+} from "../proxy/AdoptedSessionIdleRelease";
 import { BrokerSessions } from "../proxy/BrokerSessions";
 import { ConnectionRecovery, type ConnectionRecoveryPort } from "../proxy/ConnectionRecovery";
 import { DaemonErrorClassifier } from "../proxy/DaemonErrorClassifier";
@@ -254,6 +258,8 @@ export class ProxyRuntime {
   boundHeartbeat!: BoundSessionHeartbeat;
 
   latestBindingKeeper!: LatestBindingKeeper;
+
+  adoptedSessionIdleRelease!: AdoptedSessionIdleRelease;
 
   get pendingHeldSessionPlatformLosses(): Map<string, PendingHeldSessionLoss> {
     return this.heldSessionLosses.pending;
@@ -703,6 +709,13 @@ export class ProxyRuntime {
       heartbeatLeashMs: this.heartbeatLeashMs,
       port: this.port.createLatestBindingKeeperPort(),
     });
+    this.adoptedSessionIdleRelease = new AdoptedSessionIdleRelease({
+      timer: this.timer,
+      state: this.sessionState,
+      replayTtlMs: this.boundSessionReplayTtlMs,
+      recheckMs: this.heartbeatIntervalMs,
+      port: this.port.createAdoptedSessionIdleReleasePort(),
+    });
     this.stallProbe = new StallProbe({
       timer: this.timer,
       stallHandovers: this.sessionState.stallHandovers,
@@ -765,6 +778,7 @@ export interface ProxyRuntimePort {
   createHeartbeatKeeperPort(): HeartbeatKeeperPort;
   runBoundSessionHeartbeatTick(): Promise<void>;
   createLatestBindingKeeperPort(): LatestBindingKeeperPort;
+  createAdoptedSessionIdleReleasePort(): AdoptedSessionIdleReleasePort;
   createStallProbePort(): StallProbePort;
   createHandoverResolutionPort(): HandoverResolutionPort;
   createForwardedResultApplier(): ForwardedResultApplier;

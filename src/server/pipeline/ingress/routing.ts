@@ -213,12 +213,10 @@ export function routeDeviceSession(
       sessionUuid: nonBlankString(toolParams.sessionUuid),
     });
   }
-  if (
-    !(
-      (tool.requiresDevice && !isDeviceSessionAcquisitionTool(name)) ||
-      tool.selectsActiveDevice === true
-    )
-  ) {
+  if (!(
+    (tool.requiresDevice && !isDeviceSessionAcquisitionTool(name)) ||
+    tool.selectsActiveDevice === true
+  )) {
     return unrouted;
   }
   const rawArgs = toolParams;

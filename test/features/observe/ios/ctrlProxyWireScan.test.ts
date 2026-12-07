@@ -271,6 +271,24 @@ describe("ctrlProxyWireScan.extractImportSpecifiers", () => {
       "./types",
     ]);
   });
+
+  test("collects side-effect imports, export-star and type-only export-from, not dynamic import()", () => {
+    const src = `
+      import "./polyfill";
+      export * from "./all";
+      export type { D } from "./typesOnly";
+      import { type E, F } from "./mixed";
+      async function later() {
+        return import("./deferred");
+      }
+    `;
+    expect(extractImportSpecifiers(src, VIRTUAL).sort()).toEqual([
+      "./all",
+      "./mixed",
+      "./polyfill",
+      "./typesOnly",
+    ]);
+  });
 });
 
 describe("ctrlProxyWireScan.toPosixPath — separator-independence guard (issue #2955, Windows CI)", () => {

@@ -6,6 +6,12 @@ import type { SnapshotGeometry } from "../observe/screenshot/snapshotCrop";
 import { assertBaselineName, type VisualBaselineStore } from "./VisualBaselineStore";
 import { profileDifferences, type VisualDeviceProfile } from "./VisualDeviceProfile";
 import { diffPngs, type PixelRect } from "./VisualDiff";
+import {
+  textChanges,
+  type ChangedRegion,
+  type VisualTextChange,
+  type VisualTextNode,
+} from "./visualDiffSummary";
 
 /** A region in platform-native screen units (Android pixels, iOS, tvOS and watchOS points). */
 export interface VisualRegion {
@@ -20,6 +26,8 @@ export interface CompareScreenshotRequest {
   mask?: readonly VisualRegion[];
   ignoreSystemBars?: boolean;
   threshold?: { pixelRatio?: number; perPixelDelta?: number };
+  /** Also summarize what changed: pixel regions and text changes (#18970). */
+  summary?: boolean;
 }
 
 /** One fresh capture of the screen the comparison runs against. */
@@ -32,6 +40,8 @@ export interface VisualScreen {
   systemBars: readonly ElementBounds[];
   /** Set when this capture cannot place a target or mask region; the message says why. */
   regionsUnavailable?: string;
+  /** The screen's text nodes in native units, when the capture had a view hierarchy. */
+  texts?: readonly VisualTextNode[];
 }
 
 export interface CompareScreenshotDependencies<S extends VisualScreen = VisualScreen> {
@@ -42,6 +52,26 @@ export interface CompareScreenshotDependencies<S extends VisualScreen = VisualSc
   writeFile: (filePath: string, data: Buffer) => Promise<void>;
   now: () => string;
 }
+
+/** What changed, in a few tokens instead of the diff image (#18970). */
+export interface CompareScreenshotSummary {
+  /** Connected groups of differing pixels, largest first, in the compared image's pixels. */
+  regions: ChangedRegion[];
+  totalRegions: number;
+  /** Text that changed, appeared, disappeared or moved, with native bounds. */
+  textChanges?: VisualTextChange[];
+  totalTextChanges?: number;
+  /** Why `textChanges` is absent. */
+  textChangesUnavailable?: string;
+}
+
+/** Why a summary has no text changes when the baseline holds no text nodes. */
+export const SUMMARY_BASELINE_TEXT_UNAVAILABLE =
+  "The baseline holds no text nodes: it was recorded before summaries existed or without a view hierarchy. Re-record it to compare text.";
+
+/** Why a summary has no text changes when this capture had no view hierarchy. */
+export const SUMMARY_CAPTURE_TEXT_UNAVAILABLE =
+  "This capture had no view hierarchy, so text cannot be compared.";
 
 interface CompareBase {
   baseline: string;
@@ -59,6 +89,7 @@ export type CompareScreenshotOutcome =
       comparedPixels: number;
       baselinePath: string;
       diffImagePath?: string;
+      summary?: CompareScreenshotSummary;
     })
   | (CompareBase & {
       status: "failed";
@@ -100,6 +131,14 @@ function toCropPixels(
   };
 }
 
+const intersects = (a: ElementBounds, b: ElementBounds) =>
+  a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+
+/** The text nodes inside the compared region, or undefined when the capture had none. */
+function regionTexts(screen: VisualScreen, region: ElementBounds): VisualTextNode[] | undefined {
+  return screen.texts?.filter((node) => intersects(node.bounds, region));
+}
+
 /**
  * Record or compare a named screenshot baseline (#14083). Baselines are per device profile; a
  * baseline that exists only for another profile is refused, never compared.
@@ -110,23 +149,23 @@ export class CompareScreenshot<S extends VisualScreen = VisualScreen> {
   async execute(request: CompareScreenshotRequest): Promise<CompareScreenshotOutcome> {
     assertBaselineName(request.baseline);
     const screen = await this.deps.capture();
-    const crop = await cropSnapshot(
-      screen.png,
-      request.target ? regionBounds(request.target, screen) : screenBounds(screen.geometry),
-      screen.geometry,
-      { backend: this.deps.backend, label: "compareScreenshot" },
-    );
+    const region = request.target
+      ? regionBounds(request.target, screen)
+      : screenBounds(screen.geometry);
+    const crop = await cropSnapshot(screen.png, region, screen.geometry, {
+      backend: this.deps.backend,
+      label: "compareScreenshot",
+    });
+    const texts = regionTexts(screen, region);
     const profile = await this.deps.profile(screen);
     const base: CompareBase = { baseline: request.baseline, mode: request.mode, profile };
     const existing =
       request.mode === "record" ? null : await this.deps.store.read(request.baseline, profile);
     if (!existing && request.mode !== "compare") {
-      const written = await this.deps.store.write(
-        request.baseline,
-        profile,
-        crop.png,
-        this.deps.now(),
-      );
+      const written = await this.deps.store.write(request.baseline, profile, crop.png, {
+        recordedAt: this.deps.now(),
+        ...(texts ? { texts } : {}),
+      });
       return { ...base, status: "recorded", match: true, baselinePath: written.path };
     }
     if (!existing) {
@@ -141,7 +180,9 @@ export class CompareScreenshot<S extends VisualScreen = VisualScreen> {
       options: {
         ignore,
         ...request.threshold,
+        ...(request.summary ? { summary: true } : {}),
       },
+      ...(request.summary ? { texts: { baseline: existing.texts, current: texts } } : {}),
     });
   }
 
@@ -177,7 +218,16 @@ export class CompareScreenshot<S extends VisualScreen = VisualScreen> {
     base: CompareBase,
     baselinePng: Buffer,
     baselinePath: string,
-    { current, options }: { current: Buffer; options: Parameters<typeof diffPngs>[2] },
+    {
+      current,
+      options,
+      texts,
+    }: {
+      current: Buffer;
+      options: Parameters<typeof diffPngs>[2];
+      /** Present only when a summary was asked for. */
+      texts?: { baseline?: readonly VisualTextNode[]; current?: readonly VisualTextNode[] };
+    },
   ): Promise<CompareScreenshotOutcome> {
     const result = diffPngs(baselinePng, current, options);
     if (result === "size_mismatch") {
@@ -204,6 +254,22 @@ export class CompareScreenshot<S extends VisualScreen = VisualScreen> {
       comparedPixels: result.comparedPixels,
       baselinePath,
       ...(diffImagePath ? { diffImagePath } : {}),
+      ...(texts ? { summary: summaryOf(result.regions, texts) } : {}),
     };
   }
+}
+
+function summaryOf(
+  regions: { regions: ChangedRegion[]; totalRegions: number } | undefined,
+  texts: { baseline?: readonly VisualTextNode[]; current?: readonly VisualTextNode[] },
+): CompareScreenshotSummary {
+  const pixels = { regions: regions?.regions ?? [], totalRegions: regions?.totalRegions ?? 0 };
+  if (!texts.baseline) {
+    return { ...pixels, textChangesUnavailable: SUMMARY_BASELINE_TEXT_UNAVAILABLE };
+  }
+  if (!texts.current) {
+    return { ...pixels, textChangesUnavailable: SUMMARY_CAPTURE_TEXT_UNAVAILABLE };
+  }
+  const changes = textChanges(texts.baseline, texts.current);
+  return { ...pixels, textChanges: changes.changes, totalTextChanges: changes.totalChanges };
 }

@@ -29,6 +29,7 @@ import {
 } from "../proxy/HeldSessionHeartbeatOutcomes";
 import { HeldSessionLosses, type HeldSessionLossesPort } from "../proxy/HeldSessionLosses";
 import { type LatestBindingKeeperPort } from "../proxy/LatestBindingKeeper";
+import { type AdoptedSessionIdleReleasePort } from "../proxy/AdoptedSessionIdleRelease";
 import { type StallHandoverRecord } from "../proxy/ProxySessionState";
 import { type SessionBindingDependencies, type SessionBindingPort } from "../proxy/SessionBinding";
 import { type StallProbePort } from "../proxy/StallProbe";
@@ -562,6 +563,16 @@ export class ProxyCollaborators {
       heartbeatWithStallDetection: (...args) => this.port.heartbeatWithStallDetection(...args),
       isBoundSessionReplayExpired: () => this.port.isBoundSessionReplayExpired(),
       retireIdleBinding: (...args) => this.port.retireIdleBinding(...args),
+    };
+  }
+
+  createAdoptedSessionIdleReleasePort(): AdoptedSessionIdleReleasePort {
+    return {
+      isClosing: () => this.runtime.closing,
+      hasSessionCallInFlight: (...args) => this.port.hasSessionCallInFlight(...args),
+      isBoundSessionReplayExpired: () => this.port.isBoundSessionReplayExpired(),
+      retireIdleBinding: (...args) => this.port.retireIdleBinding(...args),
+      releaseConnectionOwnership: (...args) => this.port.releaseConnectionOwnership(...args),
     };
   }
 

@@ -172,14 +172,12 @@ export class ProxySessionOwnership {
       // this connection by the keeper's next tick too (#11557).
       this.noteOwnershipReestablishment(established);
     }
-    if (
-      !(
-        this.runtime.boundSessionUuid &&
-        !this.runtime.terminalBoundSession &&
-        this.runtime.transportLive &&
-        !this.runtime.closing
-      )
-    ) {
+    if (!(
+      this.runtime.boundSessionUuid &&
+      !this.runtime.terminalBoundSession &&
+      this.runtime.transportLive &&
+      !this.runtime.closing
+    )) {
       this.runtime.latestBindingKeeper.syncHeartbeatKeeper();
       return;
     }

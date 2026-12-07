@@ -6,6 +6,7 @@ import type { TapEffect } from "../../models/TapOnElementResult";
 import type { ViewHierarchyQueryOptions } from "../../models/ViewHierarchyQueryOptions";
 import type { PerformanceTracker } from "../../utils/PerformanceTracker";
 import type { ObserveScreen } from "../observe/interfaces/ObserveScreen";
+import type { PostActionObservationSkipReason } from "../performanceTrace/traceQuietObserve";
 import type { ProgressCallback } from "./BaseVisualChange";
 
 /**
@@ -25,11 +26,17 @@ export interface ObservedActionResult {
 }
 
 /**
- * What `observedInteraction` adds to the block's result. `observation` is absent only when an
- * unconfirmed, non-retryable iOS failure returns before any post-action read.
+ * What `observedInteraction` adds to the block's result. `observation` is absent when an
+ * unconfirmed, non-retryable iOS failure returns before any post-action read, or when
+ * `observationSkipped` says why the post-action reads were skipped.
  */
 export interface ObservedEnvelope {
   observation?: ObserveResult;
+  /**
+   * Set when the post-action reads were skipped: `performanceTrace` while a trace records on the
+   * device with quiet trace observation on (#18968). The block's own verdict stands.
+   */
+  observationSkipped?: PostActionObservationSkipReason;
   /** Set when the action was bound to a display panel. */
   effect?: TapEffect;
   /** Pre-action lock state, attached when an Android keyguard was up (#4280). */
@@ -62,6 +69,11 @@ export interface ObservedChangeOptions {
    * set it.
    */
   resolvesTargetFromRead?: boolean;
+  /**
+   * The caller reads the post-action observation to do its work (a scroll search matching its
+   * target), so quiet trace observation must not skip it (#18968).
+   */
+  requiresPostActionObservation?: boolean;
   /** Bind pre/post captures to the panel prepared by the action. */
   display?: string;
   previousObservation?: ObserveResult;

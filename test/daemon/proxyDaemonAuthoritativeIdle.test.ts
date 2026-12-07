@@ -26,6 +26,7 @@ const INTERVAL_MS = 2_000;
 const PROXY_WINDOW_MS = DAEMON_BOUND_SESSION_REPLAY_TTL_MS;
 const LONG_DAEMON_WINDOW_MS = PROXY_WINDOW_MS * 5;
 const SESSION = "android-session";
+const OTHER_SESSION = "cli-session";
 
 function deviceStartResult(): { content: Array<{ type: string; text: string }> } {
   return {
@@ -85,7 +86,7 @@ describe("#10823: the daemon is authoritative for idle release", () => {
         method === "daemon/heartbeat" && timer.now() < heartbeatGapUntil
           ? new Promise(() => {})
           : undefined,
-      toolResultFor: (name) => {
+      toolResultFor: (name, params) => {
         daemonSawToolCall();
         return name === "getAndroid"
           ? deviceStartResult()
@@ -102,7 +103,10 @@ describe("#10823: the daemon is authoritative for idle release", () => {
                 ],
               }
             : name === "pressButton"
-              ? withRoutedSessionMeta({ content: [{ type: "text", text: "ok" }] }, SESSION)
+              ? withRoutedSessionMeta(
+                  { content: [{ type: "text", text: "ok" }] },
+                  typeof params.sessionUuid === "string" ? params.sessionUuid : SESSION,
+                )
               : undefined;
       },
     });
@@ -183,6 +187,97 @@ describe("#10823: the daemon is authoritative for idle release", () => {
       .filter((call) => call.toolName === "getApple")
       .map((call) => call.params.__autoMobileOwnedSessionUuids ?? []);
     expect(ownedLists.flat()).not.toContain(SESSION);
+  });
+
+  // #19523: the keeper never ticks for an adopted binding, so the release must not wait for the
+  // client's next call: an agent that simply stops calling would leave this connection owning it.
+  const ownershipReleases = () =>
+    client.callDaemonMethodCalls
+      .filter((call) => call.method === "daemon/releaseConnectionOwnership")
+      .map((call) => call.params);
+
+  test("an adopted session gives its ownership back once idle, without another call", async () => {
+    daemonReportsIdleRelease = false;
+    await proxy.callTool("pressButton", { sessionUuid: SESSION, button: "back" });
+    await advance(PROXY_WINDOW_MS - INTERVAL_MS);
+    expect(ownershipReleases()).toEqual([]);
+
+    await advance(PROXY_WINDOW_MS * 10);
+
+    expect(ownershipReleases()).toEqual([{ sessionId: SESSION }]);
+  });
+
+  test("a call crediting an adopted session moves its idle release", async () => {
+    daemonReportsIdleRelease = false;
+    await proxy.callTool("pressButton", { sessionUuid: SESSION, button: "back" });
+    await advance(PROXY_WINDOW_MS / 2);
+    await proxy.callTool("pressButton", { sessionUuid: SESSION, button: "back" });
+    await advance(PROXY_WINDOW_MS / 2 + INTERVAL_MS);
+    expect(ownershipReleases()).toEqual([]);
+
+    await advance(PROXY_WINDOW_MS / 2);
+    expect(ownershipReleases()).toEqual([{ sessionId: SESSION }]);
+  });
+
+  // #19523: a session named beside the binding does not move it, yet the daemon records this
+  // connection as its owner too; only the binding was ever given back.
+  test("a session named beside an adopted binding gives its ownership back once idle", async () => {
+    daemonReportsIdleRelease = false;
+    await proxy.callTool("pressButton", { sessionUuid: SESSION, button: "back" });
+    await proxy.callTool("pressButton", { sessionUuid: OTHER_SESSION, button: "back" });
+    // The agent keeps driving the binding only.
+    for (let elapsed = 0; elapsed < PROXY_WINDOW_MS * 3; elapsed += PROXY_WINDOW_MS / 2) {
+      await advance(PROXY_WINDOW_MS / 2);
+      await proxy.callTool("pressButton", { sessionUuid: SESSION, button: "back" });
+    }
+
+    expect(ownershipReleases()).toEqual([{ sessionId: OTHER_SESSION }]);
+  });
+
+  test("a session named beside a minted binding gives its ownership back once idle", async () => {
+    await proxy.callTool("getAndroid", {});
+    await proxy.callTool("pressButton", { sessionUuid: OTHER_SESSION, button: "back" });
+    await advance(PROXY_WINDOW_MS - INTERVAL_MS);
+    expect(ownershipReleases()).toEqual([]);
+
+    await advance(INTERVAL_MS * 3);
+
+    expect(ownershipReleases()).toEqual([{ sessionId: OTHER_SESSION }]);
+    // The minted binding the daemon still reports in use keeps its keeper.
+    const before = heartbeatCount();
+    await advance(INTERVAL_MS * 3);
+    expect(heartbeatCount()).toBeGreaterThan(before);
+  });
+
+  // #19523: the fence is the idle binding's alone. A live session the call names is not refused
+  // with the fenced session's replay-lease-expired idle refusal; the daemon decides whether this
+  // connection may use it.
+  test("a fenced adopted binding does not refuse a call naming another session", async () => {
+    daemonReportsIdleRelease = false;
+    await proxy.callTool("pressButton", { sessionUuid: SESSION, button: "back" });
+    await advance(PROXY_WINDOW_MS + INTERVAL_MS * 2);
+
+    await proxy.callTool("pressButton", { sessionUuid: OTHER_SESSION, button: "back" });
+
+    expect(client.callToolCalls.at(-1)).toMatchObject({
+      toolName: "pressButton",
+      params: { sessionUuid: OTHER_SESSION },
+    });
+    // The fenced binding still refuses a call naming it.
+    const error = await proxy
+      .callTool("pressButton", { sessionUuid: SESSION, button: "back" })
+      .catch((error: unknown) => error);
+    expect((error as DaemonBoundSessionExpiredError).reason).toBe("replay-lease-expired");
+  });
+
+  test("a session named beside the binding keeps its ownership while it is used", async () => {
+    await proxy.callTool("getAndroid", {});
+    for (let elapsed = 0; elapsed < PROXY_WINDOW_MS * 3; elapsed += PROXY_WINDOW_MS / 2) {
+      await proxy.callTool("pressButton", { sessionUuid: OTHER_SESSION, button: "back" });
+      await advance(PROXY_WINDOW_MS / 2);
+    }
+
+    expect(ownershipReleases()).toEqual([]);
   });
 
   test("a proxy-only fence of a session this proxy minted sends no ownership release", async () => {

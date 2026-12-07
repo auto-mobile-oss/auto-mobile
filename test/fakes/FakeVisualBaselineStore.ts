@@ -1,4 +1,5 @@
 import type {
+  BaselineRecording,
   VisualBaseline,
   VisualBaselineStore,
 } from "../../src/features/visual/VisualBaselineStore";
@@ -32,10 +33,17 @@ export class FakeVisualBaselineStore implements VisualBaselineStore {
     name: string,
     profile: VisualDeviceProfile,
     png: Buffer,
-    recordedAt: string,
+    { recordedAt, texts }: BaselineRecording,
   ): Promise<VisualBaseline> {
     const key = this.key(name, profile);
-    const baseline = { name, profile, png, path: `/baselines/${key}.png`, recordedAt };
+    const baseline: VisualBaseline = {
+      name,
+      profile,
+      png,
+      path: `/baselines/${key}.png`,
+      recordedAt,
+      ...(texts ? { texts: [...texts] } : {}),
+    };
     this.baselines.set(key, baseline);
     return baseline;
   }

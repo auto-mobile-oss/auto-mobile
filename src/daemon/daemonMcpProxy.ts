@@ -120,6 +120,8 @@ export class DaemonMcpProxy {
         this.liveness.runBoundSessionHeartbeatTick(...args),
       createLatestBindingKeeperPort: (...args) =>
         this.collaborators.createLatestBindingKeeperPort(...args),
+      createAdoptedSessionIdleReleasePort: (...args) =>
+        this.collaborators.createAdoptedSessionIdleReleasePort(...args),
       createStallProbePort: (...args) => this.collaborators.createStallProbePort(...args),
       createHandoverResolutionPort: (...args) =>
         this.collaborators.createHandoverResolutionPort(...args),

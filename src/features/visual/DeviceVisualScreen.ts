@@ -12,8 +12,10 @@ import { TakeScreenshot } from "../observe/TakeScreenshot";
 import { isSessionlessDeviceRead } from "../toolSelection/toolSelectionContext";
 import { DisplayConfig, type DisplayConfigResult } from "../utility/DisplayConfig";
 import { ElementResolver } from "../utility/ElementResolver";
+import type { SearchableEntry } from "../utility/SearchableNode";
 import type { VisualScreen } from "./CompareScreenshot";
 import type { VisualDeviceProfile } from "./VisualDeviceProfile";
+import type { VisualTextNode } from "./visualDiffSummary";
 import { captureTvosScreenshot, type TvosScreenshotCapture } from "../tvos/TvosScreenshot";
 import { tvosRunners } from "../tvos/TvosRunnerRegistry";
 import {
@@ -99,6 +101,18 @@ function resolveElementBounds(
     );
   }
   return resolution.chosen.bounds;
+}
+
+/** The capture's text nodes with bounds, for a summary's text changes (#18970). */
+export function visualTextNodes(snapshot: {
+  nodes: readonly Pick<SearchableEntry, "shownText" | "bounds" | "nativeId" | "testTag">[];
+}): VisualTextNode[] {
+  return snapshot.nodes.flatMap((node) => {
+    const id = node.nativeId ?? node.testTag;
+    return node.shownText && node.bounds
+      ? [{ text: node.shownText, bounds: node.bounds, ...(id ? { id } : {}) }]
+      : [];
+  });
 }
 
 /** A full-screen PNG from the same screenshot path `snapshotOf` uses. */
@@ -197,6 +211,7 @@ async function captureAppleRunnerVisualScreen(
     },
     systemBars: [],
     resolveElement: (elementId) => resolveElementBounds(snapshot, elementId),
+    texts: visualTextNodes(snapshot),
   };
 }
 
@@ -271,6 +286,7 @@ export async function captureDeviceVisualScreen(
     },
     systemBars: systemBarRects(snapshot.hierarchy, screenSize),
     resolveElement: (elementId) => resolveElementBounds(snapshot, elementId),
+    texts: visualTextNodes(snapshot),
   };
 }
 
