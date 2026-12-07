@@ -77,6 +77,12 @@ const compareScreenshotInput = z.object({
     })
     .strict()
     .optional(),
+  summary: z
+    .boolean()
+    .optional()
+    .describe(
+      "Also list what changed: differing pixel regions (largest first) and text that changed, moved, appeared or disappeared",
+    ),
 });
 
 export type CompareScreenshotArgs = z.output<DeviceToolSchema<typeof compareScreenshotInput>>;
@@ -132,6 +138,7 @@ export function createCompareScreenshotHandler(deps: CompareScreenshotToolDepend
       mask: args.mask?.map(region),
       ignoreSystemBars: args.ignoreSystemBars,
       threshold: args.threshold,
+      summary: args.summary,
     });
     const response = createStructuredToolResponse({
       message: messageFor(outcome),

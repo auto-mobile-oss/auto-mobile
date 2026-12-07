@@ -66,6 +66,7 @@ export interface ProxyConnectionPort {
 
 type Runtime = Pick<
   ProxyRuntime,
+  | "adoptedSessionIdleRelease"
   | "brokerSessions"
   | "cliSessionLivenessDeclared"
   | "client"
@@ -924,6 +925,8 @@ export class ProxyConnection {
     this.runtime.closeAbort.abort(closingError);
     this.runtime.connected = false;
     this.runtime.livenessRecovery.stop();
+    // Closing the socket ends every ownership it holds; nothing is left to give back on a timer.
+    this.runtime.adoptedSessionIdleRelease.cancelAll();
     // Not awaited: a probe round waiting on a frozen daemon must not hold up close; `closing`
     // already keeps it from acting on any answer.
     void this.runtime.stallResumeProbe.stop();

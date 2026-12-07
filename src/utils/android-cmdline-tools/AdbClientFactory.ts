@@ -92,3 +92,26 @@ export const unadmittedAdbClientFactory: AdbClientFactory = new DefaultAdbClient
 export const defaultAdbClientFactory: AdbClientFactory = new AdmittingAdbClientFactory(
   unadmittedAdbClientFactory,
 );
+
+/**
+ * Resolve a constructor's `adb` option: a factory (has `create`) creates the device's executor,
+ * a bare executor is wrapped in a factory for downstream dependencies, and `null` uses the default.
+ */
+export function resolveAdbFactoryOrExecutor(
+  device: BootedDevice,
+  adbFactoryOrExecutor: AdbClientFactory | AdbExecutor | null,
+): { adbFactory: AdbClientFactory; adb: AdbExecutor } {
+  if (
+    adbFactoryOrExecutor &&
+    typeof (adbFactoryOrExecutor as AdbClientFactory).create === "function"
+  ) {
+    const adbFactory = adbFactoryOrExecutor as AdbClientFactory;
+    return { adbFactory, adb: adbFactory.create(device) };
+  }
+  if (adbFactoryOrExecutor) {
+    // Legacy path: wrap the executor in a factory for downstream dependencies
+    const executor = adbFactoryOrExecutor as AdbExecutor;
+    return { adbFactory: { create: () => executor }, adb: executor };
+  }
+  return { adbFactory: defaultAdbClientFactory, adb: defaultAdbClientFactory.create(device) };
+}

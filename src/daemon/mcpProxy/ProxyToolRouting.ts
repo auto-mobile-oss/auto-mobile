@@ -36,6 +36,7 @@ export interface ProxyToolRoutingPort {
 type Runtime = Pick<
   ProxyRuntime,
   | "ackedDaemonInstance"
+  | "adoptedSessionIdleRelease"
   | "boundSessionFenceGate"
   | "boundSessionFromResultMint"
   | "boundSessionUuid"
@@ -447,6 +448,8 @@ export class ProxyToolRouting {
         this.runtime.sessionCallsInFlight.delete(sessionUuid);
       }
     }
+    // The call may have bound, credited or moved off an adopted session: its idle release follows.
+    this.runtime.adoptedSessionIdleRelease.sync();
   }
 
   /** Restart a session's idle window now: a tool call used it. */
@@ -459,6 +462,8 @@ export class ProxyToolRouting {
     if (held) {
       held.lastUsedAt = now;
     }
+    // The daemon now counts this connection as the session's owner (#19523).
+    this.runtime.adoptedSessionIdleRelease.noteUse(sessionUuid);
   }
 
   clearBoundSessionUuid(): void {

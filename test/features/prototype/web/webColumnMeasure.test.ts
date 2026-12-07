@@ -1,6 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { record, type Raw } from "../../../../src/features/prototype/prototypeTemplate";
-import { columnSequentialChildren } from "../../../../src/features/prototype/web/webColumnMeasure";
+import {
+  columnSequentialChildren,
+  columnTaker,
+  sequentialColumnFills,
+} from "../../../../src/features/prototype/web/webColumnMeasure";
 import type { WebElement } from "../../../../src/features/prototype/web/webNodes";
 import { renderPrototypeStill } from "../../../../src/features/prototype/web/webStill";
 import { COLUMN_MEASURE_KEY } from "../../../../src/features/prototype/web/webStyle";
@@ -140,5 +144,46 @@ describe("the still measures a column's children in order on Android (#19365)", 
     const scrolled = pagerThenNav((column) => ({ type: "scroll", child: column }));
     const { element } = renderPrototypeStill(scrolled, { chromeless: true });
     expect(nodeOf(element, "bottomNav")!.style["max-height"]).toBeUndefined();
+  });
+});
+
+describe("columnTaker (#19522)", () => {
+  test("is the child the CSS hints mark as taking the height", () => {
+    const nodes: Raw[] = [
+      { type: "text" },
+      { type: "box", style: { weight: 1 } },
+      { type: "box", style: { maxHeight: 40 } },
+      { type: "pager" },
+      { type: "pager" },
+    ];
+    // Weighted and height-bounded children never take the height, even when they fill.
+    const fills = (index: number) => index > 0;
+    expect(columnTaker(nodes, fills)).toBe(3);
+    const measured = columnSequentialChildren(nodes, nodes, fills, 0);
+    expect(measured.findIndex((entry) => record(measureOf(entry))?.take === true)).toBe(3);
+    expect(columnTaker([{ type: "text" }, undefined], () => true)).toBe(0);
+    expect(columnTaker([{ type: "text" }], () => false)).toBe(-1);
+  });
+});
+
+describe("sequentialColumnFills (#19522)", () => {
+  const column: Raw = { type: "column", children: [{ type: "pager" }, { type: "text" }] };
+  const fills = (_entry: unknown, index: number) => index === 0;
+
+  test("names the filling children of a bounded Android column", () => {
+    const predicate = sequentialColumnFills(column, { platform: "android" }, fills);
+    expect([predicate?.(0), predicate?.(1)]).toEqual([true, false]);
+  });
+
+  test("has none on iOS, under an unbounded height, for a repeat or a lone child", () => {
+    expect(sequentialColumnFills(column, { platform: "ios" }, fills)).toBeUndefined();
+    expect(sequentialColumnFills(column, { unboundedHeight: true }, fills)).toBeUndefined();
+    expect(sequentialColumnFills({ ...column, repeat: { items: [] } }, {}, fills)).toBeUndefined();
+    expect(sequentialColumnFills({ type: "column", children: [{}] }, {}, fills)).toBeUndefined();
+  });
+
+  test("a column that bounds its own height is bounded even under a vertical scroll", () => {
+    const bounded = { ...column, style: { height: { dp: 300 } } };
+    expect(sequentialColumnFills(bounded, { unboundedHeight: true }, fills)).toBeDefined();
   });
 });

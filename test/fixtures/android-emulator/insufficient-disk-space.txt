@@ -1,0 +1,5 @@
+INFO    | Android emulator version 36.1.9.0 (build_id 13823996) (CL:N/A)
+INFO    | Checking system compatibility:
+INFO    |   Checking: hasSufficientDiskSpace
+INFO    |      Ok: Disk space requirements to run avd: `hive24` are met
+FATAL   | Not enough space to create userdata partition. Available: 2076.00 MB at /workspaces/avd/hive24.avd, need 7372.80 MB.

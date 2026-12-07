@@ -412,6 +412,26 @@ describe("AndroidEmulatorClient launch diagnostics", () => {
     expect(error.message).not.toContain("actual-secret");
   });
 
+  test("reports the userdata disk-space FATAL as insufficient_disk_space without an accel check (#18992)", async () => {
+    const child = createChild();
+    const { client, accelChecks } = createClient(child, () => {
+      emitFailure(
+        child,
+        "FATAL   | Not enough space to create userdata partition. Available: 2076.00 MB at /avd/a.avd, need 7372.80 MB.\n",
+        "stderr-before-exit",
+      );
+    });
+
+    const error = await expectRejection(client.startEmulator(avdName));
+
+    expect(error.message).toContain("category=insufficient_disk_space");
+    expect(error.message).toContain(
+      "Emulator failed to start: Not enough free disk space for the AVD's userdata partition",
+    );
+    expect(error.message).toContain("Suggestion: Free at least 5296.80 MB");
+    expect(accelChecks()).toBe(0);
+  });
+
   test("preserves rejected acceleration-check output for KVM permission denial", async () => {
     const child = createChild();
     const { client, accelChecks } = createClient(

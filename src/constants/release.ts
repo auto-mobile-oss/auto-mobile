@@ -837,11 +837,11 @@ export const RELEASE_CHECKSUM_REGISTRY: ReleaseChecksumEntry[] = [
  */
 export const NIGHTLY_CHECKSUM_ENTRY: ReleaseChecksumEntry = {
   version: "nightly",
-  apkSha256: "713b822a81df0eafa49fa486b4041b783c1bdadc47ad651d7212251660a7ab71",
-  ipaSha256: "65574da235a12c1e751de17d26b3c710813db33d3d0f478f63719b3127fae6fa",
+  apkSha256: "f355dac6de7bd922f8c59b702bdc3f6c78c23faf19d8d132290c7bc40fd748ed",
+  ipaSha256: "4b4c6dfd98ac2ed0523d0a6629d56b2cd24b4b16e78c0bdd80cff08ed68e71c7",
   runnerSha256Target: "xctest",
   videoJarSha256: "092ad380e2cc80e763f1d91944113a79e343d8514178439bb2016bf52d9b5e92",
-  runnerSha256: "970a6bf8451a40d1c7ae0e5982ee4cd9c3396bb60650b4e41a146021546bf20b",
+  runnerSha256: "79aa4d8f85abb851844c3a174f15f0457363f01d384b9864ea220ee015c9f0d1",
 };
 
 /**

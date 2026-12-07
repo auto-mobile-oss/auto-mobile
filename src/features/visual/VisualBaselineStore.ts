@@ -6,6 +6,7 @@ import { sortedReaddir } from "../../utils/io";
 import { ensureSecureTempDirSync } from "../../utils/tempDir";
 import type { VisualDeviceProfile } from "./VisualDeviceProfile";
 import { visualProfileKey } from "./VisualDeviceProfile";
+import type { VisualTextNode } from "./visualDiffSummary";
 
 export interface VisualBaseline {
   name: string;
@@ -13,6 +14,14 @@ export interface VisualBaseline {
   png: Buffer;
   path: string;
   recordedAt: string;
+  /** The recorded region's text nodes, when the capture had a view hierarchy (#18970). */
+  texts?: VisualTextNode[];
+}
+
+/** When a baseline was recorded, and the recorded region's text nodes when there were any. */
+export interface BaselineRecording {
+  recordedAt: string;
+  texts?: readonly VisualTextNode[];
 }
 
 /** Host-side baselines, one PNG per (name, device profile) pair (#14083). */
@@ -24,7 +33,7 @@ export interface VisualBaselineStore {
     name: string,
     profile: VisualDeviceProfile,
     png: Buffer,
-    recordedAt: string,
+    recording: BaselineRecording,
   ): Promise<VisualBaseline>;
   /** Where a mismatch's diff image for this baseline goes. */
   diffPath(name: string, profile: VisualDeviceProfile): string;
@@ -70,6 +79,21 @@ const baselineMetadataSchema = z.object({
     theme: z.string().nullable(),
   }),
   recordedAt: z.string(),
+  /** Absent on baselines recorded before #18970 or from a capture without a hierarchy. */
+  texts: z
+    .array(
+      z.object({
+        text: z.string(),
+        bounds: z.object({
+          left: z.number(),
+          top: z.number(),
+          right: z.number(),
+          bottom: z.number(),
+        }),
+        id: z.string().optional(),
+      }),
+    )
+    .optional(),
 });
 
 type BaselineMetadata = z.infer<typeof baselineMetadataSchema>;
@@ -112,7 +136,14 @@ export class FileVisualBaselineStore implements VisualBaselineStore {
         this.fs.readFile(paths.meta),
       ]);
       const metadata = parseMetadata(meta.toString("utf8"));
-      return { name, profile, png, path: paths.png, recordedAt: metadata.recordedAt };
+      return {
+        name,
+        profile,
+        png,
+        path: paths.png,
+        recordedAt: metadata.recordedAt,
+        ...(metadata.texts ? { texts: metadata.texts } : {}),
+      };
     } catch (error) {
       if (isMissing(error)) {
         return null;
@@ -146,14 +177,15 @@ export class FileVisualBaselineStore implements VisualBaselineStore {
     name: string,
     profile: VisualDeviceProfile,
     png: Buffer,
-    recordedAt: string,
+    { recordedAt, texts }: BaselineRecording,
   ): Promise<VisualBaseline> {
     const paths = this.paths(name, profile);
     await this.fs.mkdir(paths.dir);
     await this.fs.writeFile(paths.png, png);
-    const metadata: BaselineMetadata = { profile, recordedAt };
+    const kept = texts ? { texts: [...texts] } : {};
+    const metadata: BaselineMetadata = { profile, recordedAt, ...kept };
     await this.fs.writeFile(paths.meta, `${JSON.stringify(metadata, null, 2)}\n`);
-    return { name, profile, png, path: paths.png, recordedAt };
+    return { name, profile, png, path: paths.png, recordedAt, ...kept };
   }
 
   diffPath(name: string, profile: VisualDeviceProfile): string {

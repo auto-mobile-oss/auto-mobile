@@ -244,6 +244,13 @@ export const MEDIA_ENV = {
     default: "unset",
     doc: "Perfetto trace_processor_shell used to summarise Android performanceTrace traces instead of PATH.",
   },
+  TRACE_QUIET_OBSERVE: {
+    name: "AUTOMOBILE_TRACE_QUIET_OBSERVE",
+    // Three states (unset defers to the feature flag), so a string, as OBSERVE_SETTLED_SCREENSHOT.
+    kind: "string",
+    default: "unset; trace-quiet-observe flag (off)",
+    doc: "While a performanceTrace records on a device, interactions there skip their automatic post-action observation; 1/true/yes/on enables, any other set value disables, overriding the trace-quiet-observe feature flag.",
+  },
   DWEBP_PATH: {
     name: "AUTOMOBILE_DWEBP_PATH",
     kind: "path",
