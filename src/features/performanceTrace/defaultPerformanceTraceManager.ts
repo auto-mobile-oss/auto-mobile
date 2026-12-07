@@ -19,6 +19,7 @@ import { PerfettoRecorder } from "./PerfettoRecorder";
 import { TraceProcessorShell, type PerfettoTraceProcessor } from "./perfettoTraceProcessor";
 import { PerformanceTraceManager } from "./PerformanceTraceManager";
 import type { PerformanceTraceRecorder } from "./PerformanceTraceRecorder";
+import { registerTraceRecordingProbe } from "./traceQuietObserve";
 import { XctraceRecorder } from "./XctraceRecorder";
 import { HostXctraceEnvironment } from "./xctraceCompatibility";
 import { XcodebuildClient } from "../../utils/ios-cmdline-tools/XcodebuildClient";
@@ -124,5 +125,10 @@ let defaultManager: PerformanceTraceManager | undefined;
 
 /** The daemon's one trace manager, shared by the tool and the session cleanup; built on first use. */
 export function getDefaultPerformanceTraceManager(): PerformanceTraceManager {
-  return (defaultManager ??= createDefaultPerformanceTraceManager());
+  if (!defaultManager) {
+    defaultManager = createDefaultPerformanceTraceManager();
+    // Interactions ask this probe whether to skip their post-action observation (#18968).
+    registerTraceRecordingProbe(defaultManager);
+  }
+  return defaultManager;
 }

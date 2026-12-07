@@ -23,7 +23,11 @@ sequenceDiagram
   MCP-->>Agent: 🔄 Interaction Response with UI State
 ```
 
-Most action tools return the updated observation. Use
+Most action tools return the updated observation. While a `performanceTrace` records on the
+device with quiet trace observation on, an action skips its post-action stability wait and
+observation, returns `observationSkipped: "performanceTrace"`, and keeps the action's own verdict
+([performance traces](../../using/performance-trace.md)). A `lookFor` scroll and display-bound
+actions still observe, because they need the read. Use
 `observe` to inspect the current screen without changing it. When a screen is
 loading, wait for the target state before acting and prefer stable text,
 resource IDs, content descriptions, or app-defined test tags over coordinates.
@@ -270,3 +274,4 @@ These sections are on their own pages:
 - [Stable wait timeout is a result, not an error](../../devlog/2026-11-24-stable-wait-timeout-not-error.md)
 - [Action diffs summarize added and removed nodes](../../devlog/2026-11-24-action-diff-summaries.md)
 - [Action diffs leave out advisory data unless the request asks for it](../../devlog/2026-12-02-action-diff-noise-by-request.md)
+- [Quiet observation while a performance trace records](../../devlog/2026-12-06-trace-quiet-observe.md)
