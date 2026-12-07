@@ -244,7 +244,7 @@
     "oxlint": "1.96.0",
     "oxlint-tsgolint": "7.0.2009",
     "pixelmatch": "^8.0.0",
-    "playwright-core": "1.65.1",
+    "playwright-core": "1.65.2",
     "pngjs": "^7.0.0",
     "qrcode-generator": "2.0.4",
     "reflect-metadata": "^0.2.2",
