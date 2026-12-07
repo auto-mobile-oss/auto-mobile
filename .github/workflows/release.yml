@@ -128,7 +128,7 @@ jobs:
           no-cache: true
 
       - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 20
 
@@ -699,7 +699,7 @@ jobs:
 
       - name: Free Disk Space
         continue-on-error: true
-        uses: endersonmenezes/free-disk-space@24d3e2af1fe79ccdde8844605337a8835e20d012 # v4.1.0
+        uses: endersonmenezes/free-disk-space@4516616667e257a13e9a7738695253958f4bb4c6 # v4.1.1
         with:
           remove_android: true # ~14 GB
           remove_dotnet: true # ~2.7 GB

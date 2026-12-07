@@ -1049,7 +1049,7 @@ jobs:
           python-version: "3.11"
 
       - name: "Install uv for documentation lock validation"
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         background: true
         id: setup-uv-lock
         with:
@@ -1226,7 +1226,7 @@ jobs:
       # The selector adds `docs-github-markdown` when docs/ changes, and that
       # check exits 2 without uv ("uv is required"), failing every docs PR.
       - name: "Install uv for docs Markdown validation"
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         background: true
         id: install-uv
         with:
