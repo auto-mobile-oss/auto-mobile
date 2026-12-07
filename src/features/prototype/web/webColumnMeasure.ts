@@ -16,6 +16,46 @@ const weighted = (node: Raw): boolean => {
 const takes = (node: Raw | undefined, fillsHeight: () => boolean): node is Raw =>
   node !== undefined && !weighted(node) && !boundsOwnHeight(node.style) && fillsHeight();
 
+/**
+ * The index of the first child that takes every height its earlier siblings left (see takes), or
+ * -1. The one taker detector both the CSS hints (columnSequentialChildren) and the static incoming
+ * heights (columnChildHeights) read, so the two models of a column agree (#19522).
+ */
+export function columnTaker(
+  nodes: readonly (Raw | undefined)[],
+  fillsHeight: (index: number) => boolean,
+): number {
+  return nodes.findIndex((node, index) => takes(node, () => fillsHeight(index)));
+}
+
+/**
+ * Whether the child at an index fills a column's height, when the column measures its children in
+ * order (see columnSequentialChildren): only under a bounded height, where a filling child has
+ * height left to take, and only on Android, since SwiftUI's VStack shares the height with its
+ * flexible siblings instead. A repeat column's children are one template, so they stay as
+ * authored. `style` is the scope the column's children render in, or its parent's: the child
+ * scope marks the height unbounded unless the column bounds its own height. Both the static
+ * incoming heights and the CSS hints read this one predicate (#19522).
+ */
+export function sequentialColumnFills(
+  node: Raw,
+  style: { readonly platform?: string; readonly unboundedHeight?: boolean },
+  fillsHeight: (entry: unknown, index: number) => boolean,
+): ((index: number) => boolean) | undefined {
+  const unbounded = style.unboundedHeight === true && !boundsOwnHeight(node.style);
+  if (
+    style.platform === "ios" ||
+    unbounded ||
+    node.repeat !== undefined ||
+    !Array.isArray(node.children) ||
+    node.children.length < 2
+  ) {
+    return undefined;
+  }
+  const entries: unknown[] = node.children;
+  return (index) => fillsHeight(entries[index], index);
+}
+
 function withMeasure(entry: unknown, measure: ColumnMeasure): unknown {
   const node = record(entry);
   return node
@@ -45,7 +85,7 @@ export function columnSequentialChildren(
   fillsHeight: (index: number) => boolean,
   spacing: number,
 ): readonly unknown[] {
-  const taker = nodes.findIndex((node, index) => takes(node, () => fillsHeight(index)));
+  const taker = columnTaker(nodes, fillsHeight);
   const zeroes = nodes.some(
     (node, index) => node !== undefined && index !== taker && (index > taker || weighted(node)),
   );
