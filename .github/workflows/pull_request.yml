@@ -1179,6 +1179,31 @@ jobs:
   # fast enough to be a required check. It has no `needs` and no path filter: a
   # PR that touches no shell input finishes in seconds with "nothing to validate",
   # so the stable context name below always reports.
+  # Every outside contributor's commit must certify the Developer Certificate of
+  # Origin (DCO file) with a Signed-off-by trailer matching its author. PRs opened
+  # by the repository owner or organization members are exempt; bot-authored
+  # commits are skipped by the script.
+  dco:
+    timeout-minutes: 10
+    name: "DCO"
+    if: ${{ !contains(fromJSON('["OWNER","MEMBER"]'), github.event.pull_request.author_association) }}
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    steps:
+      - name: "Git Checkout"
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          lfs: false
+          # Full history so base..head lists every commit in the PR.
+          fetch-depth: 0
+
+      - name: "Check commit sign-offs"
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: bash scripts/ci/check-dco.sh "${BASE_SHA}" "${HEAD_SHA}"
+
   shell-changed-gate:
     # The dependency helper alone may use its full 15-minute retry budget.
     timeout-minutes: 25

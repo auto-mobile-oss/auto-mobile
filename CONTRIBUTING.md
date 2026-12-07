@@ -2,6 +2,10 @@
 
 Thanks for your interest in contributing to AutoMobile.
 
+Contributions are licensed under [Apache-2.0](LICENSE), and every commit needs a
+`Signed-off-by` line certifying the [Developer Certificate of Origin](DCO)
+(`git commit -s`). See [.github/CONTRIBUTING.md](.github/CONTRIBUTING.md#licensing-and-sign-off).
+
 ## Local Development
 
 Run `scripts/local-dev/hot-reload.sh` to build all components and start a background
