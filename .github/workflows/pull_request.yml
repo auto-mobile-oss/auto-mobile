@@ -1170,15 +1170,6 @@ jobs:
           path: scratch/fast-validate-*/
           retention-days: 7
 
-  # Changed-file shell gate (#11183). ShellCheck, the pipefail+grep -q ratchet and
-  # the BATS files relevant to the changed scripts used to run in full only after
-  # merge (merge.yml), so main went red from findings no PR check caught. This job
-  # runs the SAME selection `scripts/prepush-shell.sh` makes locally (changed
-  # scripts, their sourced consumers, the pipefail baseline/validator and BATS
-  # fixtures/helpers) against the PR base, never the full BATS sweep, so it stays
-  # fast enough to be a required check. It has no `needs` and no path filter: a
-  # PR that touches no shell input finishes in seconds with "nothing to validate",
-  # so the stable context name below always reports.
   # Every outside contributor's commit must certify the Developer Certificate of
   # Origin (DCO file) with a Signed-off-by trailer matching its author. PRs opened
   # by the repository owner or organization members are exempt; bot-authored
@@ -1204,6 +1195,15 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: bash scripts/ci/check-dco.sh "${BASE_SHA}" "${HEAD_SHA}"
 
+  # Changed-file shell gate (#11183). ShellCheck, the pipefail+grep -q ratchet and
+  # the BATS files relevant to the changed scripts used to run in full only after
+  # merge (merge.yml), so main went red from findings no PR check caught. This job
+  # runs the SAME selection `scripts/prepush-shell.sh` makes locally (changed
+  # scripts, their sourced consumers, the pipefail baseline/validator and BATS
+  # fixtures/helpers) against the PR base, never the full BATS sweep, so it stays
+  # fast enough to be a required check. It has no `needs` and no path filter: a
+  # PR that touches no shell input finishes in seconds with "nothing to validate",
+  # so the stable context name below always reports.
   shell-changed-gate:
     # The dependency helper alone may use its full 15-minute retry budget.
     timeout-minutes: 25
