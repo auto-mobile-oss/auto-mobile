@@ -1170,6 +1170,31 @@ jobs:
           path: scratch/fast-validate-*/
           retention-days: 7
 
+  # Every outside contributor's commit must certify the Developer Certificate of
+  # Origin (DCO file) with a Signed-off-by trailer matching its author. PRs opened
+  # by the repository owner or organization members are exempt; bot-authored
+  # commits are skipped by the script.
+  dco:
+    timeout-minutes: 10
+    name: "DCO"
+    if: ${{ !contains(fromJSON('["OWNER","MEMBER"]'), github.event.pull_request.author_association) }}
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    steps:
+      - name: "Git Checkout"
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          lfs: false
+          # Full history so base..head lists every commit in the PR.
+          fetch-depth: 0
+
+      - name: "Check commit sign-offs"
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: bash scripts/ci/check-dco.sh "${BASE_SHA}" "${HEAD_SHA}"
+
   # Changed-file shell gate (#11183). ShellCheck, the pipefail+grep -q ratchet and
   # the BATS files relevant to the changed scripts used to run in full only after
   # merge (merge.yml), so main went red from findings no PR check caught. This job

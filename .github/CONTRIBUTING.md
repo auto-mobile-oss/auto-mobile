@@ -21,10 +21,32 @@ If you have a question file an issue or discussion, but small contributions like
 - **Add tests** - Cover new functionality with tests
 - **Prefer standard and existing code** - Before adding a dependency or a generic utility, check the JavaScript/Node standard library and `src/utils/`. Keep time, randomness, I/O, concurrency, and process access behind an interface with a fake when tests need control. Every new dependency needs a short decision record under `docs/devlog/` that `bun run check:stdlib-first` verifies.
 
+## Licensing and sign-off
+
+AutoMobile is licensed under [Apache-2.0](https://github.com/kaeawc/auto-mobile/blob/main/LICENSE). Under section 5 of that
+license, every contribution you submit is licensed under Apache-2.0 too. There
+is no CLA to sign.
+
+Every commit must instead carry a `Signed-off-by` line certifying the
+[Developer Certificate of Origin](https://github.com/kaeawc/auto-mobile/blob/main/DCO) (DCO 1.1): that you wrote the change or
+otherwise have the right to submit it under the project's license. If you
+contribute on behalf of an employer, make sure your employer allows it.
+
+Add the line with `git commit -s`. It must match the commit author:
+
+```
+Signed-off-by: Jane Developer <jane@example.com>
+```
+
+The `DCO` check fails a pull request that has a commit without a matching
+sign-off. To sign off commits you already made, run
+`git rebase --signoff origin/main` and force-push. Merge commits and bot commits
+are not checked.
+
 ## Pull Request Process
 
 1. Create a branch from `main`
-2. Make your changes with tests
+2. Make your changes with tests, signing off each commit (`git commit -s`)
 3. At a minimum run `scripts/all_fast_validate_checks.sh`. If modifying Android or iOS code check for appropriate validation scripts in the `scripts/` directory
 4. Submit PR with clear description
 5. Address review feedback
