@@ -1,6 +1,18 @@
-import { PlanStep } from "../../models/Plan";
+import type { PlanStep, PlanStepConditionScope } from "../../models/Plan";
 import { logger } from "../logger";
 import { redactPlanStepTypedText } from "../redactTypedTextArguments";
+import { parseStepCondition } from "./stepConditions";
+
+/** Keys a `when:` block accepts (#18971). */
+const WHEN_BLOCK_KEYS: ReadonlySet<string> = new Set(["when", "steps", "label"]);
+
+interface WhenFlattening {
+  /** Position of the raw step for messages, e.g. `2` or `2.steps[0]`. */
+  path: string;
+  /** Enclosing blocks, outermost first. */
+  scopes: PlanStepConditionScope[];
+  nextScopeId: { value: number };
+}
 
 /**
  * Internal helper for normalizing plan steps
@@ -49,15 +61,20 @@ export class PlanNormalizer {
    * Normalize a raw step object into a PlanStep
    * Handles conversion of 'command' to 'tool' and moves parameters into params object
    * @param step Raw step data from YAML
-   * @param index Step index for error messages
+   * @param index Step index (or nested position) for error messages
    * @returns Normalized PlanStep
    */
-  static normalizeStep(step: any, index: number): PlanStep {
+  static normalizeStep(step: any, index: number | string): PlanStep {
     logger.debug(
       `Processing step ${index}:`,
       JSON.stringify(redactPlanStepTypedText(step), null, 2),
     );
 
+    if (PlanNormalizer.isWhenBlock(step)) {
+      throw new Error(
+        `Invalid step at index ${index}: \`when\` blocks are only supported in a plan's steps and inside other \`when\` blocks`,
+      );
+    }
     const parts = PlanNormalizer.toolAndParams(step);
     if (!parts) {
       throw new Error(`Invalid step at index ${index}: missing or invalid tool/command name`);
@@ -107,5 +124,72 @@ export class PlanNormalizer {
    */
   static normalizeSteps(steps: any[]): PlanStep[] {
     return steps.map((step, index) => this.normalizeStep(step, index));
+  }
+
+  /**
+   * Normalize a plan's top-level steps, flattening each `when:` block into its nested steps
+   * (#18971). Every nested step carries the enclosing blocks in `conditions`, outermost first,
+   * so it keeps its own plan step index and runs through the same execution path.
+   */
+  static normalizePlanSteps(steps: readonly unknown[]): PlanStep[] {
+    const flattened: PlanStep[] = [];
+    const nextScopeId = { value: 0 };
+    for (const [index, step] of steps.entries()) {
+      PlanNormalizer.appendPlanStep(flattened, step, { path: `${index}`, scopes: [], nextScopeId });
+    }
+    return flattened;
+  }
+
+  private static isWhenBlock(step: unknown): step is Record<string, unknown> {
+    return PlanNormalizer.isRecord(step) && "when" in step;
+  }
+
+  private static appendPlanStep(out: PlanStep[], step: unknown, flattening: WhenFlattening): void {
+    if (!PlanNormalizer.isWhenBlock(step)) {
+      const normalized = PlanNormalizer.normalizeStep(step, flattening.path);
+      out.push(
+        flattening.scopes.length > 0
+          ? { ...normalized, conditions: flattening.scopes }
+          : normalized,
+      );
+      return;
+    }
+    const scope = PlanNormalizer.whenBlockScope(step, flattening);
+    const nested = step.steps as unknown[];
+    for (const [index, child] of nested.entries()) {
+      PlanNormalizer.appendPlanStep(out, child, {
+        path: `${flattening.path}.steps[${index}]`,
+        scopes: [...flattening.scopes, scope],
+        nextScopeId: flattening.nextScopeId,
+      });
+    }
+  }
+
+  /** Validate a `when:` block's shape and condition, and allocate its scope. */
+  private static whenBlockScope(
+    block: Record<string, unknown>,
+    flattening: WhenFlattening,
+  ): PlanStepConditionScope {
+    const invalid = (reason: string) =>
+      new Error(`Invalid when block at step ${flattening.path}: ${reason}`);
+    if (block.tool !== undefined || block.command !== undefined) {
+      throw invalid("a `when` block cannot also name a `tool`; put the step in its `steps`");
+    }
+    const unknownKey = Object.keys(block).find((key) => !WHEN_BLOCK_KEYS.has(key));
+    if (unknownKey !== undefined) {
+      throw invalid(`unknown key \`${unknownKey}\` (a block takes when, steps and label)`);
+    }
+    if (!Array.isArray(block.steps) || block.steps.length === 0) {
+      throw invalid("`steps` must be a non-empty array");
+    }
+    const parsed = parseStepCondition(block.when);
+    if ("error" in parsed) {
+      throw invalid(parsed.error);
+    }
+    const scope: PlanStepConditionScope = {
+      id: flattening.nextScopeId.value++,
+      when: parsed.condition,
+    };
+    return typeof block.label === "string" ? { ...scope, label: block.label } : scope;
   }
 }

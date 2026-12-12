@@ -7054,7 +7054,7 @@
           }
         },
         "skippedSteps": {
-          "description": "Failed optional steps that were skipped while execution continued",
+          "description": "Steps skipped while execution continued: failed optional steps, and steps of a when block whose condition did not hold (condition names it)",
           "type": "array",
           "items": {
             "type": "object",
@@ -7071,6 +7071,9 @@
                 "type": "string"
               },
               "device": {
+                "type": "string"
+              },
+              "condition": {
                 "type": "string"
               }
             },

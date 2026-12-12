@@ -1954,6 +1954,25 @@ describe("executePlan deadline derived from the plan's steps (#9882)", () => {
     expect(resolvePlan(content)).toBe(barrierMs + 2 * observeWaitMs(400_000) + HEADROOM_MS);
   });
 
+  test("a when block budgets its condition's observe and its nested steps (#18971)", () => {
+    const content = planContent({
+      name: "p",
+      steps: [
+        observeWait(300_000),
+        {
+          when: { type: "elementVisible", selector: { text: "Allow" }, timeoutMs: 200_000 },
+          steps: [
+            observeWait(300_000),
+            { when: { platform: "ios" }, steps: [observeWait(300_000)] },
+          ],
+        },
+      ],
+    });
+    expect(resolvePlan(content)).toBe(
+      3 * observeWaitMs(300_000) + observeWaitMs(200_000) + HEADROOM_MS,
+    );
+  });
+
   test("legacy `command` and inline-param steps are budgeted like params steps", () => {
     const content = [
       "name: p",

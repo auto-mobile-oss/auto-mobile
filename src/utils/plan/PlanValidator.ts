@@ -11,6 +11,7 @@ import {
   formatCoordinationDeadlock,
 } from "./CoordinationScheduleFeasibility";
 import { isCoordinationTool } from "./coordinationTools";
+import { stepConditionError } from "./stepConditions";
 
 function isNonEmptyString(value: unknown): value is string {
   return typeof value === "string" && value.length > 0;
@@ -88,6 +89,8 @@ export class PlanValidator {
       throw new ActionableError("Plan must have a steps array");
     }
 
+    this.validateStepConditions(plan);
+
     // Validate multi-device requirements
     this.validateMultiDeviceRequirements(plan);
 
@@ -101,6 +104,36 @@ export class PlanValidator {
     // even when devices aren't declared so callers get a useful error rather
     // than a deadlock at runtime.
     this.validateCoordinationLocks(plan);
+  }
+
+  /**
+   * Validates the `when:` conditions normalization attached to steps (#18971). A multi-device plan
+   * runs parallel device tracks, where a block's condition has no single device to check, so
+   * blocks are single-device only.
+   */
+  private static validateStepConditions(plan: Plan): void {
+    for (const [index, step] of plan.steps.entries()) {
+      const conditions: unknown = step?.conditions;
+      if (conditions === undefined) {
+        continue;
+      }
+      if (plan.devices !== undefined) {
+        throw new ActionableError(
+          `\`when\` blocks are not supported in multi-device plans (step ${index} (${step.tool}))`,
+        );
+      }
+      const scopes: unknown[] = Array.isArray(conditions) ? conditions : [conditions];
+      for (const scope of scopes) {
+        const when =
+          scope !== null && typeof scope === "object" ? Reflect.get(scope, "when") : scope;
+        const error = stepConditionError(when);
+        if (error !== undefined) {
+          throw new ActionableError(
+            `Invalid \`when\` condition on step ${index} (${step.tool}): ${error}`,
+          );
+        }
+      }
+    }
   }
 
   /**
