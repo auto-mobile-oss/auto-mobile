@@ -21,7 +21,7 @@ let package = Package(
         .package(url: "https://github.com/steipete/Tachikoma.git", exact: "1.0.0"),
         // Parses plan YAML in XCTestRunner (metadata, secret keys, parameter substitution) instead of
         // hand-rolled line scanners (#11889). Pinned to an exact tag like Tachikoma.
-        .package(url: "https://github.com/jpsim/Yams.git", exact: "6.2.2"),
+        .package(url: "https://github.com/jpsim/Yams.git", exact: "6.3.0"),
     ],
     targets: [
         .target(
