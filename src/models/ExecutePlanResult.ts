@@ -84,12 +84,14 @@ export interface PlanToolResultsTruncation {
   omittedSteps: number;
 }
 
-/** A failed optional step that was skipped while execution continued. */
+/** A failed optional step, or a step of a `when:` block whose condition did not hold. */
 export interface PlanSkippedStep {
   /** 0-based index of the step in the plan. */
   stepIndex: number;
   tool: string;
   error: string;
+  /** The `when:` condition that did not hold; absent for a failed optional step (#18971). */
+  condition?: string;
   /** Device label, for multi-device plans only. */
   device?: string;
 }

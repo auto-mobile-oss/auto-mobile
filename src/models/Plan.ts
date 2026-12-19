@@ -33,6 +33,29 @@ export interface PlanStep {
   expectations?: unknown[];
   /** Case-sensitive literal checks on the returned payload, without another tool call. */
   expect?: { contains?: string; notContains?: string };
+  /**
+   * The `when:` blocks enclosing this step, outermost first (#18971). Normalization flattens a
+   * block into its steps; the step runs only when every condition holds, and is reported as
+   * skipped otherwise.
+   */
+  conditions?: PlanStepConditionScope[];
+}
+
+/**
+ * A normalized `when:` condition: a platform predicate, an element or text check written like a
+ * step `expectations` entry, or both (both must hold).
+ */
+export interface PlanStepCondition {
+  platform?: PlanTopLevelPlatform;
+  expectation?: Record<string, unknown>;
+}
+
+/** One `when:` block around a step. */
+export interface PlanStepConditionScope {
+  /** Shared by every step of one block and unique in the plan, so the condition is checked once. */
+  id: number;
+  when: PlanStepCondition;
+  label?: string;
 }
 
 export interface PlanDeviceDefinition {

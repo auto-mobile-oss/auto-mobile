@@ -318,7 +318,10 @@ export class PlanSchemaValidator {
    * Format AJV errors into structured validation errors
    */
   private formatErrors(ajvErrors: ErrorObject[], yamlContent: string): ValidationError[] {
-    return ajvErrors.map((err) => {
+    // An `if` error ("must match \"else\" schema") only restates the branch errors reported next
+    // to it, e.g. for every invalid step under `planStepOrWhen` (#18971).
+    const specific = ajvErrors.filter((err) => err.keyword !== "if");
+    return (specific.length > 0 ? specific : ajvErrors).map((err) => {
       let field = err.instancePath || "root";
 
       // Remove leading slash

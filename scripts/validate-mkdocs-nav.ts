@@ -39,6 +39,7 @@ const EXCLUDED_FILES = new Set([
   // Test authoring stays off the nav until recording and authoring tests is easy.
   "using/ui-tests.md",
   "using/ui-tests-accessibility.md",
+  "using/ui-tests-conditional-steps.md",
   "how-it-works/plat/android/junit-runner/index.md",
   // Store-required ProtoViewer URLs, linked from the store listing.
   "protoviewer/privacy.md",

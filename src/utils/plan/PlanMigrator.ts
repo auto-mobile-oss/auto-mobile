@@ -642,6 +642,28 @@ const migrateStepFields = (
 };
 
 /**
+ * Migrate one plan step and, for a `when:` block (#18971), every step nested in it, so a nested
+ * step gets exactly the migration a top-level step gets. Returns whether anything changed.
+ */
+const migratePlanStepTree = (
+  step: Record<string, any>,
+  stepIndex: number,
+  warnings: MigrationWarning[],
+  context: StepMigrationContext,
+): boolean => {
+  let changed = migrateStepFields(step, stepIndex, warnings, context);
+  if (step.when === undefined || !Array.isArray(step.steps)) {
+    return changed;
+  }
+  for (const nested of step.steps) {
+    if (isRecord(nested)) {
+      changed = migratePlanStepTree(nested, stepIndex, warnings, context) || changed;
+    }
+  }
+  return changed;
+};
+
+/**
  * Apply the per-step legacy-shape migration to one step outside `plan.steps` (a
  * `criticalSection` sub-step, #9927) so it matches a top-level step. Returns a
  * migrated copy; the input is left untouched. Idempotent, so a step that was
@@ -698,7 +720,7 @@ export const migratePlan = (
       if (!isRecord(step)) {
         return step;
       }
-      const stepChanged = migrateStepFields(step, index, warnings, {
+      const stepChanged = migratePlanStepTree(step, index, warnings, {
         planPlatform: plan.platform,
         planDevices: plan.devices,
         fallbackPlatform: options.platform,

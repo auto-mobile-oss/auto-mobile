@@ -161,10 +161,13 @@ const executePlanResultSchema = z
           tool: z.string(),
           error: z.string(),
           device: z.string().optional(),
+          condition: z.string().optional(),
         }),
       )
       .optional()
-      .describe("Failed optional steps that were skipped while execution continued"),
+      .describe(
+        "Steps skipped while execution continued: failed optional steps, and steps of a when block whose condition did not hold (condition names it)",
+      ),
     toolResults: z
       .array(
         z.object({

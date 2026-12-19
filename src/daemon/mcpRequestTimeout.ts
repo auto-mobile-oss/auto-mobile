@@ -54,7 +54,7 @@ import { splitIosTextChunks } from "../features/action/sendkeys/IosTextChunks";
 import * as yaml from "js-yaml";
 import { decodePlanYamlContent } from "../utils/plan/planYaml";
 import { PLAN_YAML_LOAD_OPTIONS } from "../utils/plan/planYaml";
-import { PlanNormalizer } from "../utils/plan/PlanNormalizer";
+import { longestPlanTrackBudgetMs } from "./executePlanStepsBudget";
 import { errorMessage } from "../utils/describeUnknownError";
 import { logger } from "../utils/logger";
 import { readEnvPositiveInteger } from "../utils/envNumbers";
@@ -789,54 +789,6 @@ function resolvePlanStepBudgetMs(tool: string, params: Record<string, unknown>):
   );
 }
 
-interface PlanBudgetAccumulator {
-  /** Summed step budgets per execution track; sequential plans use the single "" track. */
-  readonly tracks: Map<string, number>;
-  stepsLeft: number;
-  /** A bound was hit, so the budget is unknown rather than small. */
-  saturated: boolean;
-}
-
-function addPlanStepBudgets(
-  steps: unknown,
-  multiDevice: boolean,
-  parentTrack: string | undefined,
-  { accumulator, depth }: { accumulator: PlanBudgetAccumulator; depth: number },
-): void {
-  if (!Array.isArray(steps)) {
-    return;
-  }
-  if (depth > MAX_EXECUTE_PLAN_BUDGET_DEPTH) {
-    accumulator.saturated = true;
-    return;
-  }
-  // Iterate the array, not an index range, but still stop at the visit bound: a
-  // sparse/huge array must cost O(bound), not O(length).
-  for (const raw of steps) {
-    if (accumulator.stepsLeft <= 0) {
-      accumulator.saturated = true;
-      return;
-    }
-    accumulator.stepsLeft -= 1;
-    const step = PlanNormalizer.toolAndParams(raw);
-    if (!step) {
-      continue;
-    }
-    // Multi-device plans run one parallel track per `params.device`; sub-steps of a
-    // criticalSection run serially on the section owner's device, so they stay on its track.
-    const track =
-      parentTrack ??
-      (multiDevice && typeof step.params.device === "string" ? step.params.device : "");
-    accumulator.tracks.set(
-      track,
-      (accumulator.tracks.get(track) ?? 0) + resolvePlanStepBudgetMs(step.tool, step.params),
-    );
-    if (step.tool === "criticalSection") {
-      addPlanStepBudgets(step.params.steps, multiDevice, track, { accumulator, depth: depth + 1 });
-    }
-  }
-}
-
 function parsePlanContentForBudget(planContent: string): Record<string, unknown> | undefined {
   try {
     return asRecord(yaml.load(decodePlanYamlContent(planContent), PLAN_YAML_LOAD_OPTIONS));
@@ -868,20 +820,14 @@ function resolveExecutePlanStepsBudgetMs(planContent: unknown): number {
   if (!plan) {
     return 0;
   }
-  const accumulator: PlanBudgetAccumulator = {
-    tracks: new Map(),
-    stepsLeft: MAX_EXECUTE_PLAN_BUDGET_STEPS,
-    saturated: false,
-  };
-  const multiDevice = Array.isArray(plan.devices) && plan.devices.length > 0;
-  addPlanStepBudgets(plan.steps, multiDevice, undefined, { accumulator, depth: 0 });
-  if (accumulator.saturated) {
+  const longestTrackMs = longestPlanTrackBudgetMs(plan, {
+    resolveStepBudgetMs: resolvePlanStepBudgetMs,
+    maxSteps: MAX_EXECUTE_PLAN_BUDGET_STEPS,
+    maxDepth: MAX_EXECUTE_PLAN_BUDGET_DEPTH,
+  });
+  if (longestTrackMs === undefined) {
     return MAX_CALLER_MCP_REQUEST_TIMEOUT_MS;
   }
-  const longestTrackMs = [...accumulator.tracks.values()].reduce(
-    (longest, track) => Math.max(longest, track),
-    0,
-  );
   return Math.min(
     longestTrackMs + EXECUTE_PLAN_BUDGET_HEADROOM_MS,
     MAX_CALLER_MCP_REQUEST_TIMEOUT_MS,

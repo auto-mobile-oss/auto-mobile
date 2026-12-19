@@ -293,8 +293,8 @@ For `textEquals` and `textContains`, put the expected value in `text`, not in
 editable field's value, else its text. It never uses the content description or
 accessibility label. `textEquals` is case-sensitive; `textContains` ignores case.
 
-Each expectation waits up to `timeoutMs` for the condition, so it tolerates a
-screen that is still settling. The default is the `observe.waitFor` default.
+Each expectation waits up to `timeoutMs` for a settling screen (default: the
+`observe.waitFor` default).
 
 A failed expectation's error names it and lists what was on screen, for example
 `Expectation 1/2 (textEquals testTag="counter_value" text="1") failed: not
@@ -333,6 +333,11 @@ it fails. Its window starts at the current execution, including when resuming at
 a later step, and device tracks share it. The look-back rounds up to whole
 seconds, minimum one, so lines just before the start can appear. The one-hour cap
 and output limits still apply.
+
+### Conditional steps
+
+A `when` block runs steps only if its condition holds:
+[Conditional steps](ui-tests-conditional-steps.md).
 
 ### Plan parameters and special characters
 
