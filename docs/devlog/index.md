@@ -17,6 +17,7 @@ regenerates the table below.
 | --- | --- | --- |
 | 2026-12-06 | decision | [Quiet observation while a performance trace records](2026-12-06-trace-quiet-observe.md) |
 | 2026-12-03 | decision | [Hive environment setup lives in a repository script](2026-12-03-hive-environment-setup-script.md) |
+| 2026-12-02 | decision | [ProtoViewer store builds have no free web browsing](2026-12-02-protoviewer-store-web-access.md) |
 | 2026-12-02 | decision | [Full-mode action responses send only device facts that changed](2026-12-02-full-mode-device-facts.md) |
 | 2026-12-02 | decision | [Action diffs leave out advisory data unless the request asks for it](2026-12-02-action-diff-noise-by-request.md) |
 | 2026-12-01 | decision | [settleMs excludes the adopted observation's screenshot capture](2026-12-01-settle-excludes-adopted-capture.md) |
