@@ -178,7 +178,7 @@
     "@jimp/utils": "2.2.2",
     "@material-design-icons/svg": "0.14.15",
     "@tokenizer/inflate": "0.6.1",
-    "@tokenizer/token": "0.3.0",
+    "@tokenizer/token": "1.0.0",
     "any-base": "1.1.0",
     "await-to-js": "3.0.0",
     "base64-js": "1.5.1",
