@@ -242,7 +242,7 @@
     "oxc-parser": "0.161.0",
     "oxfmt": "0.83.0",
     "oxlint": "1.96.0",
-    "oxlint-tsgolint": "7.0.2009",
+    "oxlint-tsgolint": "7.1.2000",
     "pixelmatch": "^8.0.0",
     "playwright-core": "1.65.2",
     "pngjs": "^7.0.0",
