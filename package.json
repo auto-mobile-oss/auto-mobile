@@ -240,7 +240,7 @@
     "micromark-extension-gfm-strikethrough": "^2.1.0",
     "micromark-extension-gfm-table": "^2.1.2",
     "oxc-parser": "0.161.0",
-    "oxfmt": "0.83.0",
+    "oxfmt": "0.84.0",
     "oxlint": "1.96.0",
     "oxlint-tsgolint": "7.1.2000",
     "pixelmatch": "^8.0.0",
