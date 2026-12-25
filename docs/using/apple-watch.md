@@ -70,6 +70,7 @@ Besides the device management above, these tools accept a watch:
 
 <!-- watchos-supported-tools:start -->
 
+- `sendKeys`
 - `observe`
 - `tapOn`
 - `tapAt`
@@ -91,6 +92,9 @@ Every other tool refuses a watch before doing anything, with:
 ```
 
 ### What each tool does on a watch
+
+- `sendKeys` inserts text into a field chosen by selector or the currently focused field.
+  Only non-empty type commands are supported; replacement, clear and key commands are unavailable.
 
 - `observe` returns a screenshot. With the automation runner connected and the runner's target
   app in the foreground it also returns the view hierarchy; otherwise the result carries
@@ -126,6 +130,6 @@ Every other tool refuses a watch before doing anything, with:
   if that restart fails even though the app itself launched. A runner AutoMobile did not start
   keeps its target. For any app other than the runner's target, `observe` is screenshot-only and
   `tapOn` and `swipeOn` with `lookFor` cannot match elements.
-- No text input, pinch, multi-touch or drag.
+- No pinch, multi-touch or drag.
 - Prototypes do not run on a watch. To mock up a watch screen, use a watch-sized prototype spec on a
   phone instead (see [Watch-sized mockups](../tools.md#watch-sized-mockups)).

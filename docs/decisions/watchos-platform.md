@@ -92,8 +92,10 @@ unavailable, and a broker binding never reuses one.
   absolute XCTest points. `swipeOn` uses directional runner swipes and optionally searches for
   exact text/identifier, bounded by `maxSwipes` (default 10, maximum 100). Runner swipes have no
   host-controlled coordinates or duration. `pressButton` accepts home only. Other targeting,
-  timed gestures, long press, double tap, focus, pinch, multi-touch and text input fail before
-  runner commands.
+  timed gestures, long press, double tap, focus, pinch and multi-touch fail before runner commands.
+  `sendKeys` inserts non-empty text with XCUITest `typeText`, targeting a selector or the focused
+  field; each result records `xcuiTypeText`. Replacement, clear, key commands and advanced
+  targeting or typing options are refused before runner commands.
 - **Explicit runner ownership.** `XcodebuildWatchRunnerLauncher` takes a prebuilt xctestrun,
   watch UDID and reserved localhost port; it launches only the watch service test, forwards
   `TEST_RUNNER_AM_PORT`, and registers the device after a successful watchOS handshake and

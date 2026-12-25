@@ -1,4 +1,11 @@
-import { ActionableError } from "../../models/ActionableError";
+import { logger } from "../../utils/logger";
+import type {
+  SendKeysCommand,
+  SendKeysSelector,
+  SendKeysFocusOptions,
+  SendKeysResult,
+} from "../action/SendKeys";
+import { ActionableError, toActionableError } from "../../models/ActionableError";
 import type {
   Element,
   BootedDevice,
@@ -104,6 +111,104 @@ function matches(element: Element, selector: { elementId?: string; text?: string
   );
 }
 
+async function tapElement(
+  client: WatchRunnerClient,
+  element: Element,
+  all: Element[],
+  signal?: AbortSignal,
+): Promise<string | undefined> {
+  const { left, top, right, bottom } = element.bounds;
+  const x = (left + right) / 2;
+  const y = (top + bottom) / 2;
+  const identifier =
+    element["resource-id"] &&
+    all.filter((candidate) => candidate["resource-id"] === element["resource-id"]).length === 1
+      ? element["resource-id"]
+      : undefined;
+  await client.request(identifier ? { type: "tap", identifier } : { type: "tap", x, y }, signal);
+  return identifier;
+}
+
+export async function watchSendKeys(
+  deviceId: string,
+  commands: SendKeysCommand[],
+  selector: SendKeysSelector | undefined,
+  options: SendKeysFocusOptions & { display?: string; signal?: AbortSignal } = {},
+): Promise<SendKeysResult> {
+  const { signal } = options;
+  rejectOptions(options, ["signal"]);
+  if (selector) {
+    rejectOptions(selector, ["elementId", "text"]);
+  }
+  if (commands.length === 0) {
+    throw new ActionableError("watchOS sendKeys requires at least one type command.");
+  }
+  // Validate every command before reading the hierarchy or focusing a field.
+  const typing = commands.map((command) => {
+    if (command.action !== "type") {
+      unsupportedWatchAction(`sendKeys ${command.action}`);
+    }
+    if (
+      (command.mode !== undefined && command.mode !== "auto") ||
+      command.keyboardProfile !== undefined
+    ) {
+      unsupportedWatchAction("sendKeys mode or keyboardProfile");
+    }
+    if (command.operation === "replace" || command.text.length === 0) {
+      throw new ActionableError(
+        "watchOS sendKeys inserts text only; provide non-empty text without replacement.",
+      );
+    }
+    return command;
+  });
+  signal?.throwIfAborted();
+  const client = watchRunners.require(deviceId);
+  let identifier: string | undefined;
+  if (selector) {
+    const { all, available } = await elements(client, signal);
+    const element = available.find((candidate) => matches(candidate, selector));
+    if (!element) {
+      throw new ActionableError(
+        "No watch element matched; observe and check the identifier or exact text.",
+      );
+    }
+    identifier = await tapElement(client, element, all, signal);
+  }
+  const results: SendKeysResult["commands"] = [];
+  for (const [index, command] of typing.entries()) {
+    signal?.throwIfAborted();
+    try {
+      await client.request(
+        { type: "type", text: command.text, ...(identifier ? { identifier } : {}) },
+        signal,
+      );
+    } catch (error) {
+      signal?.throwIfAborted();
+      const failure = toActionableError(
+        error,
+        "watchOS text entry failed; focus a text field first",
+      );
+      logger.warn("watchOS sendKeys failed", failure);
+      results.push({ index, action: "type", success: false, error: failure.message });
+      return {
+        success: false,
+        completedCommands: index,
+        failedIndex: index,
+        commands: results,
+        error: failure.message,
+      };
+    }
+    results.push({
+      index,
+      action: "type",
+      success: true,
+      textLength: [...command.text].length,
+      resolvedMode: "xcuiTypeText",
+    });
+  }
+  return { success: true, completedCommands: results.length, commands: results };
+}
+
 export async function watchTapOn(
   deviceId: string,
   options: TapOnElementOptions,
@@ -127,16 +232,7 @@ export async function watchTapOn(
       "No watch element matched; observe and check the identifier or exact text.",
     );
   }
-  const { left, top, right, bottom } = element.bounds;
-  const x = (left + right) / 2;
-  const y = (top + bottom) / 2;
-  await client.request(
-    element["resource-id"] &&
-      all.filter((candidate) => candidate["resource-id"] === element["resource-id"]).length === 1
-      ? { type: "tap", identifier: element["resource-id"] }
-      : { type: "tap", x, y },
-    signal,
-  );
+  await tapElement(client, element, all, signal);
   return { success: true, action: "tap", element };
 }
 

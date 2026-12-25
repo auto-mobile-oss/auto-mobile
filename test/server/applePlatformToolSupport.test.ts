@@ -111,6 +111,13 @@ describe("assertToolSupportsDevicePlatform", () => {
     }
   });
 
+  test("admits watchOS sendKeys at the platform boundary", () => {
+    expect(() => assertToolSupportsDevicePlatform("sendKeys", watch)).not.toThrow();
+    expect(() =>
+      assertRequestedPlatformSupported("sendKeys", { platform: "watchos" }),
+    ).not.toThrow();
+  });
+
   test("admits tvOS lifecycle tools without enabling watchOS lifecycle tools", () => {
     for (const tool of ["startDevice", "setActiveDevice", "killDevice"]) {
       expect(() => assertToolSupportsDevicePlatform(tool, appleTv)).not.toThrow();

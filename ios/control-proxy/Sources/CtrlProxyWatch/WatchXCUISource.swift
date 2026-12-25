@@ -117,6 +117,20 @@ final class WatchXCUISource: WatchSnapshotSource, WatchGesturePerformer {
         }
     }
 
+    func typeText(_ text: String, identifier: String?) throws {
+        try performGesture {
+            if let identifier {
+                let element = app.descendants(matching: .any).matching(identifier: identifier).firstMatch
+                guard element.exists else {
+                    throw WatchCommandError.commandFailed("No watchOS element with identifier '\(identifier)'")
+                }
+                element.typeText(text)
+            } else {
+                app.typeText(text)
+            }
+        }
+    }
+
     func swipe(_ direction: WatchSwipeDirection) throws {
         try performGesture {
             switch direction {

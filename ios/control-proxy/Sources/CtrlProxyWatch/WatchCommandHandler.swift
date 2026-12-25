@@ -12,6 +12,7 @@ protocol WatchGesturePerformer {
     func tap(identifier: String) throws
     func swipe(_ direction: WatchSwipeDirection) throws
     func home() throws
+    func typeText(_ text: String, identifier: String?) throws
     func rotateCrown(delta: Double, velocity: Double) throws
 }
 
@@ -71,7 +72,7 @@ struct WatchResponse: Codable {
 
 @MainActor
 final class WatchCommandHandler {
-    nonisolated static let supportedCommands = ["hierarchy", "tap", "swipe", "home", "crown"]
+    nonisolated static let supportedCommands = ["hierarchy", "tap", "swipe", "home", "crown", "type"]
 
     private let snapshotSource: any WatchSnapshotSource
     private let gestures: any WatchGesturePerformer
@@ -103,6 +104,13 @@ final class WatchCommandHandler {
                 } else {
                     throw WatchCommandError.invalidRequest("tap requires an identifier or finite x and y coordinates")
                 }
+            case "type":
+                let command = try JSONDecoder().decode(TypeText.self, from: data)
+                guard let text = command.text, !text.isEmpty else {
+                    throw WatchCommandError.invalidRequest("type requires non-empty text")
+                }
+                let identifier = command.identifier.flatMap { $0.isEmpty ? nil : $0 }
+                try gestures.typeText(text, identifier: identifier)
             case "swipe":
                 let swipe = try JSONDecoder().decode(Swipe.self, from: data)
                 try gestures.swipe(swipe.direction)
@@ -141,6 +149,11 @@ final class WatchCommandHandler {
         let identifier: String?
         let x: Double?
         let y: Double?
+    }
+
+    private struct TypeText: Decodable {
+        let text: String?
+        let identifier: String?
     }
 
     private struct Swipe: Decodable {

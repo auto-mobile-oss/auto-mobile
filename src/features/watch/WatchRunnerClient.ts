@@ -9,6 +9,7 @@ export type WatchCommand =
   | { type: "hierarchy" | "home" }
   | { type: "tap"; identifier: string }
   | { type: "tap"; x: number; y: number }
+  | { type: "type"; text: string; identifier?: string }
   | { type: "crown"; delta: number; velocity?: number }
   | { type: "swipe"; direction: "up" | "down" | "left" | "right" };
 

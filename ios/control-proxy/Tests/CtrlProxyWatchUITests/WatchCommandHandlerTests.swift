@@ -33,8 +33,8 @@ final class WatchCommandHandlerTests: XCTestCase {
         XCTAssertFalse(coordinator.recordDeflectedFailure("After truncated gesture"))
     }
 
-    func testAllowlistContainsExactlyHierarchyTapSwipeHomeAndCrown() {
-        XCTAssertEqual(WatchCommandHandler.supportedCommands, ["hierarchy", "tap", "swipe", "home", "crown"])
+    func testAllowlistContainsExactlyHierarchyTapSwipeHomeCrownAndType() {
+        XCTAssertEqual(WatchCommandHandler.supportedCommands, ["hierarchy", "tap", "swipe", "home", "crown", "type"])
     }
 
     func testEveryOtherCommandReturnsStructuredUnsupportedError() throws {
@@ -63,7 +63,7 @@ final class WatchCommandHandlerTests: XCTestCase {
         XCTAssertEqual(event.type, "connected")
         XCTAssertEqual(event.id, 7)
         XCTAssertEqual(event.platform, "watchos")
-        XCTAssertEqual(event.supportedCommands, ["hierarchy", "tap", "swipe", "home", "crown"])
+        XCTAssertEqual(event.supportedCommands, ["hierarchy", "tap", "swipe", "home", "crown", "type"])
         XCTAssertEqual(event.supportedFeatures, [])
     }
 
@@ -81,6 +81,40 @@ final class WatchCommandHandlerTests: XCTestCase {
             XCTAssertTrue(handler.handle(Data("{\"type\":\"swipe\",\"direction\":\"\(direction)\"}".utf8)).success)
         }
         XCTAssertEqual(source.calls, ["hierarchy", "tap:12.5,20.0", "tap:counter", "up", "down", "left", "right"])
+    }
+
+    func testTypeTextReturnsResultAndUsesIdentifier() {
+        let source = FakeWatchSource()
+        let handler = WatchCommandHandler(snapshotSource: source, gestures: source)
+        let response = handler.handle(Data(#"{"type":"type","requestId":"t","text":"hi","identifier":"field"}"#.utf8))
+        XCTAssertTrue(response.success)
+        XCTAssertEqual(response.type, "type_result")
+        XCTAssertEqual(response.requestId, "t")
+        XCTAssertEqual(source.calls, ["type:field:hi"])
+    }
+
+    func testTypeTextUsesFocusedFieldForMissingOrEmptyIdentifier() {
+        let source = FakeWatchSource()
+        let handler = WatchCommandHandler(snapshotSource: source, gestures: source)
+        for json in [
+            #"{"type":"type","text":"hi"}"#,
+            #"{"type":"type","text":"hi","identifier":""}"#,
+        ] {
+            XCTAssertTrue(handler.handle(Data(json.utf8)).success)
+        }
+        XCTAssertEqual(source.calls, ["type:-:hi", "type:-:hi"])
+    }
+
+    func testTypeTextRequiresNonEmptyTextWithoutGestures() {
+        let source = FakeWatchSource()
+        let handler = WatchCommandHandler(snapshotSource: source, gestures: source)
+        for json in [#"{"type":"type"}"#, #"{"type":"type","text":""}"#] {
+            let response = handler.handle(Data(json.utf8))
+            XCTAssertFalse(response.success)
+            XCTAssertEqual(response.errorCode, "invalid_request")
+            XCTAssertEqual(response.error, "type requires non-empty text")
+        }
+        XCTAssertEqual(source.calls, [])
     }
 
     func testHomeReturnsResultAndUsesInjectedGesture() {
@@ -203,6 +237,10 @@ private final class FakeWatchSource: WatchSnapshotSource, WatchGesturePerformer 
 
     func tap(identifier: String) throws {
         calls.append("tap:\(identifier)")
+    }
+
+    func typeText(_ text: String, identifier: String?) throws {
+        calls.append("type:\(identifier ?? "-"):\(text)")
     }
 
     func swipe(_ direction: WatchSwipeDirection) throws {

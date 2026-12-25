@@ -2,6 +2,7 @@ import SwiftUI
 
 @main
 struct CtrlProxyWatchApp: App {
+    @State private var typedText = ""
     @State private var crown = 0.0
     private enum CrownFocus: Hashable {
         case fixture, list
@@ -15,6 +16,10 @@ struct CtrlProxyWatchApp: App {
                 VStack {
                     crownFixture
                         .frame(height: 95)
+                    TextField("Watch text", text: $typedText)
+                        .accessibilityIdentifier("ctrlproxy-text-field")
+                    Text(typedText)
+                        .accessibilityIdentifier("ctrlproxy-text-value")
                     List {
                         NavigationLink {
                             Text("Watch smoke next")
