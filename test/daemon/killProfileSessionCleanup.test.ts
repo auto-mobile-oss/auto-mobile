@@ -34,7 +34,22 @@ describe("registerKillProfileSessionCleanup (#14051)", () => {
   const apply = (profile: "samsung-sleeping" | "user-restricted", owner?: string) =>
     applyKillProfile(emulator, APP, profile, { shell: adb, registry, owner });
 
+  const reflectProfileWrites = (appOps: string[], buckets: string[]) => {
+    adb.setCommandResponseSequence(
+      `shell appops get '${APP}' RUN_ANY_IN_BACKGROUND`,
+      appOps.map((mode) => createExecResult(`RUN_ANY_IN_BACKGROUND: ${mode}\n`, "")),
+    );
+    adb.setCommandResponseSequence(
+      `shell am get-standby-bucket '${APP}'`,
+      buckets.map((bucket) => createExecResult(`${bucket}\n`, "")),
+    );
+  };
+
   test("release restores every facet the session changed, once", async () => {
+    reflectProfileWrites(
+      ["default", "ignore", "ignore", "ignore", "default"],
+      ["20", "45", "45", "45", "20"],
+    );
     await apply("samsung-sleeping", "session-1");
     await apply("user-restricted", "session-1");
     adb.clearHistory();
@@ -54,6 +69,7 @@ describe("registerKillProfileSessionCleanup (#14051)", () => {
   });
 
   test("rebinding off the device restores like a release", async () => {
+    reflectProfileWrites(["default", "ignore", "default"], []);
     await apply("user-restricted", "session-1");
     adb.clearHistory();
     manager.unbound("session-1", emulator.deviceId);
@@ -64,6 +80,7 @@ describe("registerKillProfileSessionCleanup (#14051)", () => {
   });
 
   test("another session's release, a terminal upgrade and sessionless changes restore nothing", async () => {
+    reflectProfileWrites(["default", "ignore", "ignore"], []);
     await apply("user-restricted");
     manager.release("session-1", emulator.deviceId);
     registry.retireDevice(emulator.deviceId);
@@ -74,6 +91,7 @@ describe("registerKillProfileSessionCleanup (#14051)", () => {
   });
 
   test("a replaced serial drops the record without writing to the new device", async () => {
+    reflectProfileWrites(["default", "ignore"], []);
     await apply("user-restricted", "session-1");
     adb.clearHistory();
     manager.release("session-1", emulator.deviceId, false, true);
@@ -83,6 +101,7 @@ describe("registerKillProfileSessionCleanup (#14051)", () => {
   });
 
   test("a facet the device refuses to restore is reported and the rest still run", async () => {
+    reflectProfileWrites(["default", "ignore", "default"], ["20", "45", "20"]);
     await apply("samsung-sleeping", "session-1");
     adb.setCommandResponse(
       "shell dumpsys battery reset",

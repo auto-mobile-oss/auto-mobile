@@ -1,0 +1,2 @@
+Uid mode: SCHEDULE_EXACT_ALARM: deny
+SCHEDULE_EXACT_ALARM: default

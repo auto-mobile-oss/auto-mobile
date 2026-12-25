@@ -35,6 +35,10 @@ const API_POST_NOTIFICATION = 33;
 const API_APP_HIBERNATION = 31;
 
 const ACTIVE_BUCKET = "10";
+const STANDBY_BUCKET_NUMBER: Readonly<Record<"restricted" | "rare", string>> = {
+  restricted: "45",
+  rare: "40",
+};
 
 /** App ops set per uid rather than per package (as `SetAndroidScheduleExactAlarmAppOp` does). */
 export const UID_MODE_OPS: ReadonlySet<KillProfileAppOp> = new Set(["SCHEDULE_EXACT_ALARM"]);
@@ -177,6 +181,14 @@ function hibernationPlan(context: Context): StepPlan {
         command: `shell cmd app_hibernation set-state --user 0 ${context.quoted} ${parseHibernationState(stdout)}`,
       };
     },
+    verify: async () => {
+      const { stdout } = await run(
+        context,
+        `shell cmd app_hibernation get-state --user 0 ${context.quoted}`,
+      );
+      const observed = parseHibernationState(stdout);
+      return observed === "true" ? undefined : `hibernation is ${observed} after set-state true`;
+    },
   };
 }
 
@@ -208,6 +220,14 @@ function standbyBucketPlan(context: Context, bucket: "restricted" | "rare"): Ste
         command: `shell am set-standby-bucket ${context.quoted} ${original}`,
       };
     },
+    verify: async () => {
+      const { stdout } = await run(context, `shell am get-standby-bucket ${context.quoted}`);
+      const observed = parseStandbyBucket(stdout);
+      const target = STANDBY_BUCKET_NUMBER[bucket];
+      return observed === target
+        ? undefined
+        : `standby bucket is ${observed ?? "unreadable"} after set-standby-bucket ${bucket} (expected ${target})`;
+    },
   };
 }
 
@@ -224,6 +244,11 @@ function appOpPlan(context: Context, op: KillProfileAppOp, mode: "ignore" | "den
         appId: context.appId,
         command: `${appOpCommand(context, "set", op)} ${parseAppOpMode(stdout, op)}`,
       };
+    },
+    verify: async () => {
+      const { stdout } = await run(context, appOpCommand(context, "get", op));
+      const observed = parseAppOpMode(stdout, op);
+      return observed === mode ? undefined : `${op} is ${observed} after set ${mode}`;
     },
   };
 }

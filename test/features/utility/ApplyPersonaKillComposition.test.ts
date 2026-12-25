@@ -62,6 +62,10 @@ describe("persona over the real kill profile executor (#14055)", () => {
 
   test("a package uninstalled after its kill record was restored does not wedge reset", async () => {
     adb.setCommandResponse("shell pm path", createExecResult("package:/data/app/base.apk\n", ""));
+    adb.setCommandResponseSequence("shell am get-standby-bucket", [
+      createExecResult("10\n", ""),
+      createExecResult("40\n", ""),
+    ]);
     await applyPersona(emulator, "motorola", { appId: "com.example.app" }, { executors, registry });
     expect(registry.get(emulator.deviceId)?.killAppIds).toEqual(["com.example.app"]);
 

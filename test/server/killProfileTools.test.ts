@@ -78,6 +78,11 @@ describe("killProfile tool (#14051)", () => {
   });
 
   test("a session's profile is restored when the session is released", async () => {
+    adb.setCommandResponseSequence(`shell appops get '${APP}' RUN_ANY_IN_BACKGROUND`, [
+      createExecResult("RUN_ANY_IN_BACKGROUND: default\n", ""),
+      createExecResult("RUN_ANY_IN_BACKGROUND: ignore\n", ""),
+      createExecResult("RUN_ANY_IN_BACKGROUND: default\n", ""),
+    ]);
     await manager.createSession("session-1", emulator.deviceId, "android");
     const result = killProfileResultSchema.parse(
       structured(
@@ -117,6 +122,11 @@ describe("killProfile tool (#14051)", () => {
   });
 
   test("reset through the tool restores a sessionless apply", async () => {
+    adb.setCommandResponseSequence(`shell appops get '${APP}' RUN_ANY_IN_BACKGROUND`, [
+      createExecResult("RUN_ANY_IN_BACKGROUND: default\n", ""),
+      createExecResult("RUN_ANY_IN_BACKGROUND: ignore\n", ""),
+      createExecResult("RUN_ANY_IN_BACKGROUND: default\n", ""),
+    ]);
     await handler(emulator, { action: "apply", appId: APP, profile: "user-restricted" });
     const result = killProfileResultSchema.parse(
       structured(await handler(emulator, { action: "reset", appId: APP })),

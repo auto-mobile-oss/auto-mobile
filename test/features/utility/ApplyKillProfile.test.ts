@@ -15,6 +15,8 @@ import { FakeAdbExecutor } from "../../fakes/FakeAdbExecutor";
 
 const emulator: BootedDevice = { name: "emu", platform: "android", deviceId: "emulator-5554" };
 const APP = "com.example.app";
+const killProfileCapture = (name: string) =>
+  readFileSync(new URL(`../../fixtures/killProfile/api35/${name}.txt`, import.meta.url), "utf8");
 // Captures contain only the runtime section; supply the package/user context dumpsys normally has.
 const notificationDump = (state: "granted" | "revoked", appId = APP) =>
   `Packages:\n  Package [${appId}] (test):\n    User 0: installed=true\n${readFileSync(
@@ -42,6 +44,22 @@ describe("kill profiles (#14051)", () => {
     );
     adb.setCommandResponse("shell am get-standby-bucket", createExecResult("10\n", ""));
     adb.setCommandResponse("shell appops get", createExecResult("No operations.\n", ""));
+    adb.setCommandResponseSequence(`shell appops get ${Q} RUN_ANY_IN_BACKGROUND`, [
+      createExecResult("RUN_ANY_IN_BACKGROUND: default\n", ""),
+      createExecResult("RUN_ANY_IN_BACKGROUND: ignore\n", ""),
+    ]);
+    adb.setCommandResponseSequence(`shell appops get ${Q} WAKE_LOCK`, [
+      createExecResult("WAKE_LOCK: allow\n", ""),
+      createExecResult("WAKE_LOCK: ignore\n", ""),
+    ]);
+    adb.setCommandResponseSequence(`shell am get-standby-bucket ${Q}`, [
+      createExecResult("10\n", ""),
+      createExecResult("45\n", ""),
+    ]);
+    adb.setCommandResponseSequence(`shell cmd app_hibernation get-state --user 0 ${Q}`, [
+      createExecResult("false\n", ""),
+      createExecResult("true\n", ""),
+    ]);
     registry = new KillProfileRestoreRegistry();
   });
 
@@ -67,7 +85,7 @@ describe("kill profiles (#14051)", () => {
       [
         "shell am set-standby-bucket 'com.example.app' 10",
         "shell appops set 'com.example.app' RUN_ANY_IN_BACKGROUND default",
-        "shell appops set 'com.example.app' WAKE_LOCK default",
+        "shell appops set 'com.example.app' WAKE_LOCK allow",
       ],
     ],
     [
@@ -102,7 +120,7 @@ describe("kill profiles (#14051)", () => {
       ],
       [
         "shell appops set 'com.example.app' RUN_ANY_IN_BACKGROUND default",
-        "shell appops set 'com.example.app' WAKE_LOCK default",
+        "shell appops set 'com.example.app' WAKE_LOCK allow",
       ],
     ],
     [
@@ -137,12 +155,43 @@ describe("kill profiles (#14051)", () => {
       ],
       [
         "shell appops set 'com.example.app' RUN_ANY_IN_BACKGROUND default",
-        "shell appops set 'com.example.app' WAKE_LOCK default",
+        "shell appops set 'com.example.app' WAKE_LOCK allow",
       ],
     ],
   ] as const)(
     "%s applies only restorable restrictions and resets every step",
     async (id, applied, restored) => {
+      const backgroundModes =
+        id === "huawei-powergenie" || id === "meizu-flyme-background" || id === "tecno-app-halt"
+          ? ["default", "ignore", "default"]
+          : undefined;
+      if (backgroundModes) {
+        adb.setCommandResponseSequence(
+          `shell appops get ${Q} RUN_ANY_IN_BACKGROUND`,
+          backgroundModes.map((mode) => createExecResult(`RUN_ANY_IN_BACKGROUND: ${mode}\n`, "")),
+        );
+      }
+      if (["huawei-powergenie", "meizu-flyme-background", "tecno-app-halt"].includes(id)) {
+        adb.setCommandResponseSequence(`shell appops get ${Q} WAKE_LOCK`, [
+          createExecResult("WAKE_LOCK: allow\n", ""),
+          createExecResult("WAKE_LOCK: ignore\n", ""),
+          createExecResult("WAKE_LOCK: allow\n", ""),
+        ]);
+      }
+      if (id === "sony-stamina") {
+        adb.setCommandResponseSequence(`shell appops get --uid ${Q} SCHEDULE_EXACT_ALARM`, [
+          createExecResult("Uid mode: SCHEDULE_EXACT_ALARM: default\n", ""),
+          createExecResult("Uid mode: SCHEDULE_EXACT_ALARM: deny\n", ""),
+          createExecResult("Uid mode: SCHEDULE_EXACT_ALARM: default\n", ""),
+        ]);
+      }
+      const bucketSequence = id === "huawei-powergenie" ? ["10", "45", "10"] : undefined;
+      if (bucketSequence) {
+        adb.setCommandResponseSequence(
+          `shell am get-standby-bucket ${Q}`,
+          bucketSequence.map((bucket) => createExecResult(`${bucket}\n`, "")),
+        );
+      }
       const profile = KILL_PROFILES[id];
       expect(profile.steps.some((step) => step.kind === "kill")).toBe(false);
       expect(
@@ -381,10 +430,10 @@ describe("kill profiles (#14051)", () => {
   test.each(["false", "true"])(
     "Samsung auto-disable restores captured hibernation %s",
     async (original) => {
-      adb.setCommandResponse(
-        `shell cmd app_hibernation get-state --user 0 ${Q}`,
+      adb.setCommandResponseSequence(`shell cmd app_hibernation get-state --user 0 ${Q}`, [
         createExecResult(`${original}\n`, ""),
-      );
+        createExecResult("true\n", ""),
+      ]);
       const result = await applyKillProfile(emulator, APP, "samsung-auto-disable", deps());
       expect(result).toMatchObject({
         status: "applied",
@@ -449,6 +498,7 @@ describe("kill profiles (#14051)", () => {
   test("Samsung deep sleeping denies wake locks after capturing the mode and resets it", async () => {
     adb.setCommandResponseSequence(`shell appops get ${Q} WAKE_LOCK`, [
       createExecResult("WAKE_LOCK: allow\n", ""),
+      createExecResult("WAKE_LOCK: ignore\n", ""),
     ]);
     const result = await applyKillProfile(emulator, APP, "samsung-deep-sleeping", deps());
     expect(result.status).toBe("applied");
@@ -616,6 +666,7 @@ describe("kill profiles (#14051)", () => {
     // Sequences take precedence over the catch-all `shell appops get` response.
     adb.setCommandResponseSequence("shell appops get --uid", [
       createExecResult("Uid mode: SCHEDULE_EXACT_ALARM: allow\n", ""),
+      createExecResult("Uid mode: SCHEDULE_EXACT_ALARM: deny\n", ""),
     ]);
     const result = await applyKillProfile(emulator, APP, "exact-alarm-denied", deps());
     expect(writes()).toEqual([`shell appops set --uid ${Q} SCHEDULE_EXACT_ALARM deny`]);
@@ -623,6 +674,83 @@ describe("kill profiles (#14051)", () => {
       `shell appops set --uid ${Q} SCHEDULE_EXACT_ALARM allow`,
     ]);
   });
+
+  test.each([
+    ["maps", "deny", "applied"],
+    ["calendar", "default", "failed"],
+  ] as const)(
+    "exact-alarm-denied verifies the API 35 %s uid read-back",
+    async (tag, observed, status) => {
+      adb.setAndroidApiLevel(35);
+      adb.setCommandResponseSequence(`shell appops get --uid ${Q} SCHEDULE_EXACT_ALARM`, [
+        createExecResult(killProfileCapture(`api35-${tag}-appop-before`), ""),
+        createExecResult(killProfileCapture(`api35-${tag}-appop-after`), ""),
+      ]);
+      if (tag === "maps") {
+        const result = await applyKillProfile(emulator, APP, "exact-alarm-denied", deps());
+        expect(result.steps[0].status).toBe(status);
+        expect(observed).toBe("deny");
+      } else {
+        await expect(applyKillProfile(emulator, APP, "exact-alarm-denied", deps())).rejects.toThrow(
+          "changed nothing",
+        );
+        expect(observed).toBe("default");
+      }
+    },
+  );
+
+  test.each([
+    ["calendar", "20", "failed"],
+    ["settings", "5", "failed"],
+    ["maps", "45", "applied"],
+  ] as const)(
+    "samsung-sleeping verifies the API 35 %s standby read-back",
+    async (tag, observed, status) => {
+      adb.setAndroidApiLevel(35);
+      adb.setCommandResponseSequence(`shell am get-standby-bucket ${Q}`, [
+        createExecResult(killProfileCapture(`api35-${tag}-standby-before`), ""),
+        createExecResult(killProfileCapture(`api35-${tag}-standby-after`), ""),
+      ]);
+      const result = await applyKillProfile(emulator, APP, "samsung-sleeping", deps());
+      expect(result.steps[0].status).toBe("applied");
+      expect(result.steps[1].status).toBe(status);
+      if (tag === "maps") {
+        expect(result.status).toBe("applied");
+      } else {
+        expect(result.status).toBe("partial");
+        expect(result.steps[1].reason).toContain(observed);
+      }
+    },
+  );
+
+  test.each([
+    ["maps", "true", "applied"],
+    ["settings", "false", "failed"],
+  ] as const)(
+    "samsung-auto-disable verifies the API 35 %s hibernation read-back",
+    async (tag, observed, status) => {
+      adb.setAndroidApiLevel(35);
+      adb.setCommandResponseSequence(`shell cmd app_hibernation get-state --user 0 ${Q}`, [
+        createExecResult(killProfileCapture(`api35-${tag}-hibernation-before`), ""),
+        createExecResult(
+          killProfileCapture(
+            status === "failed"
+              ? `api35-${tag}-hibernation-before`
+              : `api35-${tag}-hibernation-after`,
+          ),
+          "",
+        ),
+      ]);
+      if (status === "failed") {
+        await expect(
+          applyKillProfile(emulator, APP, "samsung-auto-disable", deps()),
+        ).rejects.toThrow(`hibernation is ${observed}`);
+      } else {
+        const result = await applyKillProfile(emulator, APP, "samsung-auto-disable", deps());
+        expect(result.steps[0].status).toBe(status);
+      }
+    },
+  );
 
   test("an app that is not installed is refused before anything changes", async () => {
     adb.setCommandResponse("shell pm path", createExecResult("", ""));
@@ -693,6 +821,10 @@ describe("kill profiles (#14051)", () => {
   });
 
   test("a session owner makes the receipt restore on release", async () => {
+    adb.setCommandResponseSequence(`shell am get-standby-bucket ${Q}`, [
+      createExecResult("10\n", ""),
+      createExecResult("40\n", ""),
+    ]);
     const result = await applyKillProfile(emulator, APP, "motorola-adaptive", deps("session-1"));
     expect(result.restore).toEqual({
       commands: [`shell am set-standby-bucket ${Q} 10`],

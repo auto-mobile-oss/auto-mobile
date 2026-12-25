@@ -4,7 +4,7 @@ import { SURVIVAL_EVENT_IDS } from "../../../src/features/utility/KillProfileExp
 import { FIXTURE_PACKAGE, scoringWindow } from "../../../scripts/kill-profile-survival/matrix";
 import { runHarness, type HarnessDeps } from "../../../scripts/kill-profile-survival/harness";
 import { AvdGuardedAdb, parseCli } from "../../../scripts/kill-profile-survival/run";
-import { KILL_PROFILE_IDS } from "../../../src/features/utility/KillProfiles";
+import { KILL_PROFILE_IDS, KILL_PROFILES } from "../../../src/features/utility/KillProfiles";
 import type { DeviceClockAdapter } from "../../../src/features/utility/DeviceClock";
 import { createExecResult } from "../../../src/utils/execResult";
 import { FakeAdbExecutor } from "../../fakes/FakeAdbExecutor";
@@ -159,6 +159,66 @@ function harnessFakes() {
   shell.setCommandResponse("shell dumpsys battery", createExecResult("AC powered: true", ""));
   shell.setCommandResponse("shell am get-standby-bucket", createExecResult("10", ""));
   shell.setCommandResponse("shell appops get", createExecResult("No operations.", ""));
+  shell.setCommandResponseSequence(
+    `shell am get-standby-bucket '${FIXTURE_PACKAGE}'`,
+    KILL_PROFILE_IDS.flatMap((id) =>
+      KILL_PROFILES[id].steps.flatMap((step) =>
+        step.kind === "standbyBucket"
+          ? [
+              createExecResult("10\n", ""),
+              createExecResult(step.bucket === "rare" ? "40\n" : "45\n", ""),
+            ]
+          : [],
+      ),
+    ),
+  );
+  shell.setCommandResponseSequence(
+    `shell appops get '${FIXTURE_PACKAGE}' RUN_ANY_IN_BACKGROUND`,
+    KILL_PROFILE_IDS.flatMap((id) =>
+      KILL_PROFILES[id].steps.flatMap((step) =>
+        step.kind === "appOp" && step.op === "RUN_ANY_IN_BACKGROUND"
+          ? [
+              createExecResult("RUN_ANY_IN_BACKGROUND: default\n", ""),
+              createExecResult("RUN_ANY_IN_BACKGROUND: ignore\n", ""),
+            ]
+          : [],
+      ),
+    ),
+  );
+  shell.setCommandResponseSequence(
+    `shell appops get '${FIXTURE_PACKAGE}' WAKE_LOCK`,
+    KILL_PROFILE_IDS.flatMap((id) =>
+      KILL_PROFILES[id].steps.flatMap((step) =>
+        step.kind === "appOp" && step.op === "WAKE_LOCK"
+          ? [
+              createExecResult("WAKE_LOCK: allow\n", ""),
+              createExecResult("WAKE_LOCK: ignore\n", ""),
+            ]
+          : [],
+      ),
+    ),
+  );
+  shell.setCommandResponseSequence(
+    `shell cmd app_hibernation get-state --user 0 '${FIXTURE_PACKAGE}'`,
+    [
+      createExecResult("false\n", ""),
+      createExecResult("true\n", ""),
+      createExecResult("false\n", ""),
+    ],
+  );
+  shell.setCommandResponseSequence(
+    `shell appops get --uid '${FIXTURE_PACKAGE}' SCHEDULE_EXACT_ALARM`,
+    KILL_PROFILE_IDS.flatMap((id) =>
+      KILL_PROFILES[id].steps.flatMap((step) =>
+        step.kind === "appOp" && step.op === "SCHEDULE_EXACT_ALARM"
+          ? [
+              createExecResult("Uid mode: SCHEDULE_EXACT_ALARM: default\n", ""),
+              createExecResult("Uid mode: SCHEDULE_EXACT_ALARM: deny\n", ""),
+            ]
+          : [],
+      ),
+    ),
+  );
   // notifications-off reads the runtime grant (#17106); the captured dump shows it already revoked.
   shell.setCommandResponse(
     "shell dumpsys package",
