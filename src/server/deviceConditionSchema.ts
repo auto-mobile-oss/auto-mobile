@@ -12,7 +12,7 @@ import {
  * not degrade (an external schema const re-degrades it; a plain string does not).
  */
 export const DEVICE_CONDITION_FIELD_DESCRIPTION =
-  "Session-scoped root/integrity/fault test fixtures (behind the 'device-condition' feature flag). " +
+  "Session-scoped root/integrity/fault test fixtures and iOS Simulator status bar/privacy/location overrides (behind the 'device-condition' feature flag). " +
   "Every applied condition restores to a clean state on release, rebind or lease expiry. Send it in " +
   "its own call, not combined with other setDeviceState fields.";
 
@@ -28,7 +28,16 @@ const advertisedDeviceCondition = ((): Record<string, unknown> => {
   const schema = zodToJsonSchema(deviceConditionInputSchema, {
     strictUnions: true,
     pipeStrategy: "input",
-  }) as Record<string, unknown>;
+  });
+  // Zod refinements are runtime-only; preserve statusBar's non-empty contract in JSON Schema.
+  const statusBar = "properties" in schema ? schema.properties.statusBar : undefined;
+  if (statusBar && "anyOf" in statusBar) {
+    for (const option of statusBar.anyOf) {
+      if ("type" in option && option.type === "object") {
+        Object.assign(option, { minProperties: 1 });
+      }
+    }
+  }
   // A nested property carries no `$schema` dialect declaration.
   delete schema.$schema;
   return schema;

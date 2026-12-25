@@ -1,6 +1,6 @@
 # Device condition fixtures
 
-`setDeviceState` can put an Android device into a fault or root state for a test, then restore it. Send a `deviceCondition` object as the call's only field; it cannot be combined with other `setDeviceState` fields.
+`setDeviceState` can put an Android device into a fault or root state, or override an iOS Simulator’s status bar, privacy permissions or location for a test, then reset it. Send a `deviceCondition` object as the call's only field; it cannot be combined with other `setDeviceState` fields.
 
 ```json
 {
@@ -43,6 +43,11 @@ Set a condition by passing its value. Pass `"unset"` to clear it, or `{ "reset":
 | `faults.trimMemory`                   | Sends a running app one `onTrimMemory` level; foreground needs `RUNNING_*` (Android refuses `HIDDEN`, `BACKGROUND`, `MODERATE`, `COMPLETE`)                                                                                                                                           | No: one-shot                                                           |
 | `faults.clearPackageData`             | Clears an app's data                                                                                                                                                                                                                                                                  | No: one-shot, cannot be undone                                         |
 | `vehicle.motion`, `vehicle.nightMode` | Automotive vehicle state; see [Android Automotive OS](android-automotive.md)                                                                                                                                                                                                          | Yes                                                                    |
+| `statusBar`                           | iOS Simulator only today: an object with at least one of `time` (H:MM or HH:MM), `batteryLevel` (integer 0–100), `batteryState` (`charged`, `charging`, `discharging`), `wifiBars` (integer 0–3), `cellularBars` (integer 0–4)                                                        | Clears all status bar overrides                                        |
+| `privacy`                             | iOS Simulator only today: `{service, action: "grant" \| "revoke", bundleId}`                                                                                                                                                                                                          | Resets that service for that app to its default permission state       |
+| `location`                            | iOS Simulator only today: `{latitude, longitude}`, within −90…90 and −180…180 respectively                                                                                                                                                                                            | Clears simulated location                                              |
+
+`privacy.service` accepts `all`, `calendar`, `contacts-limited`, `contacts`, `location`, `location-always`, `photos-add`, `photos`, `media-library`, `microphone`, `motion`, `reminders` or `siri`. `bundleId` must start with a letter or digit and contain only letters, digits, dots and hyphens. Permission reset does not restore a prior grant or revoke decision. Android reports `statusBar`, `privacy` and `location` as `unsupported` and explains that they are iOS Simulator only today.
 
 `rootState` needs a non-Play image booted with `-writable-system`, which keeps `/system` writable. Without it, apply returns `unsupported` with guidance to boot with `-writable-system`. After the daemon stops with the fixture applied, the next `unset` or `reset` on the device removes the planted files and restores SELinux.
 
@@ -67,9 +72,9 @@ Every restorable condition is undone, newest first, when any of these happens:
 - its lease expires: `expiresInSeconds` (1 to 86,400) restores everything after that many seconds unless a later `deviceCondition` call renews it. Leases need a session;
 - you call `{ "deviceCondition": { "reset": true } }`.
 
-Conditions belong to the device, not to the caller that set them. When two sessions, or a session and a call without one, set the same condition on one device, they act on one shared device state. Only the caller that applied it first can undo it: its release or reset clears the condition for both, while the second caller's request reports `unchanged` and its release or reset leaves the condition in place. Give each condition-setting run its own device.
+Conditions belong to the device, not to the caller that set them. When two sessions, or a session and a call without one, set the same condition on one device, they act on one shared device state. For shared Android fixtures, only the caller that applied it first can undo it: its release or reset clears the condition for both, while the second caller's request reports `unchanged` and its release or reset leaves the condition in place. For the Simulator keys, each applying caller registers cleanup, so any caller’s release or reset can clear the shared override. Give each condition-setting run its own device.
 
-After each reset, AutoMobile reads the device back to check the condition is gone. One-shot faults (`killApp`, `trimMemory`, `clearPackageData`) have nothing to restore, and `"unset"` on them does nothing.
+After each reset, AutoMobile checks the condition is gone. For the Simulator `statusBar`, `privacy` and `location` keys, a successful reset command confirms cleanup; these keys do not perform an independent state readback or preserve earlier manual overrides. One-shot faults (`killApp`, `trimMemory`, `clearPackageData`) have nothing to restore, and `"unset"` on them does nothing.
 
 ## Result
 

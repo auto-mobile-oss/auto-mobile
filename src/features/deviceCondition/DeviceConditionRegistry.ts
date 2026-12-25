@@ -11,6 +11,10 @@ import {
   type DeviceConditionInjector,
 } from "./DeviceConditionController";
 import { resolveIosRefusalInjector } from "./iosRefusalInjector";
+import {
+  resolveIosSimctlConditionInjector,
+  type IosSimctlConditionInjectorDeps,
+} from "./iosSimctlConditionInjectors";
 import { resolveLifecycleFaultInjector } from "./lifecycleFaultInjectors";
 import { resolveAppFileFaultInjector } from "./appFileFaultInjectors";
 import { resolveClockFaultInjector } from "./clockFaultInjectors";
@@ -233,13 +237,14 @@ export class DeviceConditionRegistry {
  * (#14063), process-lifecycle fault injectors (#14068) and device-wide read-only shared storage and storage fault injectors
  * (#14066), permission and package-state fault injectors (#14069) and process fault injectors
  * (#14068), app-file corruption (#14066) and clock skew (#14069) on an Android device, and the
- * iOS refusals (#14073), plus per-signal integrity presets (#16246).
+ * iOS refusals and Simulator overrides (#14073), plus per-signal integrity presets (#16246).
  * Returns undefined for a key with no injector, which the controller reports as
  * `unsupported` rather than silently dropping.
  */
 export function createDefaultInjectorResolver(
   deps: ReadOnlyFilesystemInjectorDeps &
-    MemoryPressureOptions & { stubBuilder?: MagiskStubBuilder } = {},
+    MemoryPressureOptions &
+    IosSimctlConditionInjectorDeps & { stubBuilder?: MagiskStubBuilder } = {},
 ): DeviceConditionInjectorResolver {
   const adbFactory = deps.adbFactory ?? defaultAdbClientFactory;
   // Factory-local caches keep injected adb clients separate from the production instances.
@@ -252,6 +257,7 @@ export function createDefaultInjectorResolver(
   const readOnlyCache = deps.cache ?? new Map<string, DeviceConditionInjector>();
   const resolveFixture = (device: BootedDevice, key: DeviceConditionKey) =>
     resolveIosRefusalInjector(device, key) ??
+    resolveIosSimctlConditionInjector(device, key, deps) ??
     resolveRootStateInjector(device, key, adbFactory, {
       cache: rootCache,
       stubBuilder: deps.stubBuilder,

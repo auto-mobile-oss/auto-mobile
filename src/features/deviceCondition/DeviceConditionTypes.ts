@@ -20,6 +20,9 @@ export const DEVICE_CONDITION_MAX_LEASE_SECONDS = 86_400;
 export type DeviceConditionKey =
   | "rootState"
   | "integrityState"
+  | "statusBar"
+  | "privacy"
+  | "location"
   | `faults.${string}`
   | `vehicle.${string}`;
 
@@ -96,6 +99,77 @@ export interface DeviceConditionIntegrityParams {
   signals?: Partial<Record<DeviceConditionSignalId, "on" | "off">>;
 }
 
+export interface DeviceConditionStatusBar {
+  time?: string;
+  batteryLevel?: number;
+  batteryState?: "charged" | "charging" | "discharging";
+  wifiBars?: number;
+  cellularBars?: number;
+}
+
+export const DEVICE_CONDITION_PRIVACY_SERVICES = [
+  "all",
+  "calendar",
+  "contacts-limited",
+  "contacts",
+  "location",
+  "location-always",
+  "photos-add",
+  "photos",
+  "media-library",
+  "microphone",
+  "motion",
+  "reminders",
+  "siri",
+] as const;
+
+export interface DeviceConditionPrivacy {
+  service: (typeof DEVICE_CONDITION_PRIVACY_SERVICES)[number];
+  action: "grant" | "revoke";
+  bundleId: string;
+}
+
+export interface DeviceConditionLocation {
+  latitude: number;
+  longitude: number;
+}
+
+/** Fresh strict schemas for public requests and injector-side validation. */
+export const statusBarConditionParamsSchema = () =>
+  z
+    .object({
+      time: z
+        .string()
+        .regex(/^\d{1,2}:\d{2}$/)
+        .optional(),
+      batteryLevel: z.number().int().min(0).max(100).optional(),
+      batteryState: z.enum(["charged", "charging", "discharging"]).optional(),
+      wifiBars: z.number().int().min(0).max(3).optional(),
+      cellularBars: z.number().int().min(0).max(4).optional(),
+    })
+    .strict()
+    .refine(
+      (input) => Object.values(input).some((value) => value !== undefined),
+      "Provide at least one statusBar field",
+    );
+
+export const privacyConditionParamsSchema = () =>
+  z
+    .object({
+      service: z.enum(DEVICE_CONDITION_PRIVACY_SERVICES),
+      action: z.enum(["grant", "revoke"]),
+      bundleId: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9.-]*$/),
+    })
+    .strict();
+
+export const locationConditionParamsSchema = () =>
+  z
+    .object({
+      latitude: z.number().min(-90).max(90),
+      longitude: z.number().min(-180).max(180),
+    })
+    .strict();
+
 /** Shared strict contract for public requests and injector-side parameter validation. */
 export const integrityStateParamsSchema = () =>
   z
@@ -125,6 +199,9 @@ export const integrityStateParamsSchema = () =>
  */
 export interface DeviceConditionInput {
   version?: typeof DEVICE_CONDITION_SCHEMA_VERSION;
+  statusBar?: DeviceConditionStatusBar | typeof DEVICE_CONDITION_UNSET;
+  privacy?: DeviceConditionPrivacy | typeof DEVICE_CONDITION_UNSET;
+  location?: DeviceConditionLocation | typeof DEVICE_CONDITION_UNSET;
   rootState?: "rooted-detectable" | typeof DEVICE_CONDITION_UNSET;
   integrityState?:
     | DeviceConditionIntegrityPreset
@@ -230,6 +307,24 @@ export const clockSkewParamsSchema = () =>
 
 export const deviceConditionInputSchema: z.ZodType<DeviceConditionInput> = z
   .object({
+    statusBar: z
+      .union([z.literal(DEVICE_CONDITION_UNSET), statusBarConditionParamsSchema()])
+      .optional()
+      .describe(
+        "Status bar overrides (iOS Simulator only today): at least one of time, batteryLevel, batteryState, wifiBars or cellularBars. Reset clears all status bar overrides; or unset.",
+      ),
+    privacy: z
+      .union([z.literal(DEVICE_CONDITION_UNSET), privacyConditionParamsSchema()])
+      .optional()
+      .describe(
+        "Grant or revoke a Simulator privacy service for bundleId (iOS Simulator only today). Reset returns the service to its default permission state, not its prior grant; or unset.",
+      ),
+    location: z
+      .union([z.literal(DEVICE_CONDITION_UNSET), locationConditionParamsSchema()])
+      .optional()
+      .describe(
+        "Set simulated latitude and longitude (iOS Simulator only today). Reset clears simulated location; or unset.",
+      ),
     version: z
       .literal(DEVICE_CONDITION_SCHEMA_VERSION)
       .optional()
@@ -406,6 +501,19 @@ export function deviceConditionChanges(input: DeviceConditionInput): DeviceCondi
           },
     );
   }
+  const simulatorChanges = (["statusBar", "privacy", "location"] as const).flatMap(
+    (key): DeviceConditionChange[] => {
+      const value = input[key];
+      return value === undefined
+        ? []
+        : [
+            typeof value === "string"
+              ? { key, value }
+              : { key, value: DEVICE_CONDITION_APPLY, params: { ...value } },
+          ];
+    },
+  );
+  changes.push(...simulatorChanges);
   const faults = input.faults ?? {};
   for (const name of Object.keys(faults).sort()) {
     const value = (faults as Record<string, unknown>)[name];
