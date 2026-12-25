@@ -184,6 +184,7 @@ fi
 REQUIRED_ARTIFACTS=(
     "${SIM_DIR}/AutoMobileTest.app"
     "${SIM_DIR}/CtrlProxyUITests-Runner.app"
+    "${SIM_DIR}/CtrlProxyUITests-Runner.app/PlugIns/CtrlProxyUITests.xctest/automobile-stylus-digitizer"
 )
 
 ALL_FOUND=true

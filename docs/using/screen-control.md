@@ -276,3 +276,23 @@ Swap `method` and `params` in the same envelope:
 {"id":"3","type":"daemon_request","method":"input/pressButton","params":{"platform":"android","button":"back"}}
 {"id":"4","type":"daemon_request","method":"input/typeText","params":{"platform":"android","text":"hello","mode":"append","submit":false}}
 ```
+
+## Stylus and hover input
+
+On the iOS simulator, `tapAt` (tap or long press), `swipeAt` and `dragPath` accept
+`pointer: { toolType: "stylus", pressure: 0.5, tilt: 0.3, orientation: 1.2 }`.
+Pressure is 0–1 and defaults to 1. Tilt is radians from perpendicular (0–π/2);
+orientation is radians (−π–π). `dragPath` points can override pressure and tilt,
+with values interpolated between points. `holdMs` and `releaseHoldMs` keep the
+stylus touching at the first and last point.
+
+`hoverAt` accepts screen points with optional `durationMs` and stylus `distance`
+(0–1, default 0.5), without touching the screen. Its default `toolType: "stylus"`
+enters range, follows the path and leaves range. `toolType: "mouse"` moves a mouse
+pointer and leaves it at the final point; omit distance for a mouse.
+
+Physical iOS devices, tvOS, eraser, barrel buttons, stylus double taps and iOS
+panel selection are unsupported. Unsupported requests fail before input and
+never substitute a finger. If the runner lacks stylus support, rebuild or update
+it before retrying. Android stylus and hover support depends on the device's
+available injection capabilities.

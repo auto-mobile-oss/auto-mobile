@@ -1,3 +1,4 @@
+import { stylusRefusal, iosStylusOptions } from "./stylusPointer";
 import {
   ActionableError,
   type BootedDevice,
@@ -191,11 +192,11 @@ export class DragPath extends BaseVisualChange {
       return prepared.refusal;
     }
     const { plan } = prepared;
+    if (this.device.platform === "ios") {
+      return this.driveIos(plan, observation, call, { displayId, assertCurrent, options });
+    }
     if (options.pointer) {
       return this.driveStylus(options, plan, call, { displayId, assertCurrent });
-    }
-    if (this.device.platform === "ios") {
-      return this.driveIos(plan, observation, call, { displayId, assertCurrent });
     }
     if (!(await supportsCtrlProxyGestureDisplay(this.androidClient, displayId))) {
       throw new ActionableError(
@@ -247,7 +248,13 @@ export class DragPath extends BaseVisualChange {
       return undefined;
     }
     if (this.device.platform !== "android") {
-      return 'dragPath with pointer: { toolType: "stylus" } is Android-only. No input was sent.';
+      return stylusRefusal({
+        pointer: options.pointer,
+        platform: this.device.platform,
+        deviceId: this.device.deviceId,
+        gesture: "dragPath",
+        display: options.display,
+      });
     }
     return options.display === undefined
       ? undefined
@@ -317,11 +324,41 @@ export class DragPath extends BaseVisualChange {
     };
   }
 
+  private stylusTimeline(plan: DragPathPlan, options: DragPathOptions) {
+    let offsetMs = 0;
+    const points = plan.vertices.map((point, index) => {
+      if (index > 0) {
+        offsetMs += options.points[index].durationMs ?? DRAG_PATH_DEFAULT_SEGMENT_MS;
+      }
+      return {
+        ...point,
+        offsetMs,
+        pressure: options.points[index].pressure,
+        tilt: options.points[index].tilt,
+      };
+    });
+    if (plan.holdMs > 0) {
+      for (const p of points.slice(1)) {
+        p.offsetMs += plan.holdMs;
+      }
+      points.splice(1, 0, { ...points[0], offsetMs: plan.holdMs });
+    }
+    const last = points[points.length - 1];
+    if (plan.releaseHoldMs > 0) {
+      points.push({ ...last, offsetMs: last.offsetMs + plan.releaseHoldMs });
+    }
+    return points;
+  }
+
   private async driveIos(
     plan: DragPathPlan,
     observation: ObserveResult,
     call: ActionCall,
-    { displayId, assertCurrent }: { displayId?: number; assertCurrent?: () => void },
+    {
+      displayId,
+      assertCurrent,
+      options,
+    }: { displayId?: number; assertCurrent?: () => void; options: DragPathOptions },
   ): Promise<DragPathResult> {
     if (displayId !== undefined && displayId !== 0) {
       throw new ActionableError(
@@ -330,11 +367,15 @@ export class DragPath extends BaseVisualChange {
     }
     throwIfAborted(call.signal);
     assertCurrent?.();
-    const timeline = dragPathTimeline(plan);
+    const timeline = options.pointer ? this.stylusTimeline(plan, options) : dragPathTimeline(plan);
     const result = await this.iosClient.requestPathGesture(
       timeline,
       resolveGestureCtrlProxyTimeoutMs(plan.totalMs),
-      { frameContext: observation.viewHierarchy?.frameContext, signal: call.signal },
+      {
+        frameContext: observation.viewHierarchy?.frameContext,
+        signal: call.signal,
+        stylus: iosStylusOptions(options.pointer),
+      },
     );
     if (!result.success) {
       const note =
@@ -351,7 +392,7 @@ export class DragPath extends BaseVisualChange {
       success: true,
       points: plan.vertices,
       plannedDurationMs: plan.totalMs,
-      moveCount: plan.moves.length,
+      ...(options.pointer ? {} : { moveCount: plan.moves.length }),
     };
   }
 }

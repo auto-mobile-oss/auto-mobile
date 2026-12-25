@@ -4,6 +4,7 @@ const integerMillisecondsByRequest: Readonly<Record<string, readonly string[]>> 
   request_action: ["duration"],
   request_drag: ["pressDurationMs", "dragDurationMs", "holdDurationMs", "holdTime"],
   request_swipe: ["duration", "timeoutMs"],
+  request_hover_path: ["timeoutMs"],
   request_pinch: ["duration"],
   request_two_finger_swipe: ["duration"],
   request_multi_finger_swipe: ["duration"],
@@ -14,7 +15,12 @@ const integerMillisecondsByRequest: Readonly<Record<string, readonly string[]>> 
 export function serializeIosRequest(message: Record<string, unknown>): string {
   const fields = integerMillisecondsByRequest[String(message.type)] ?? [];
   return JSON.stringify(message, function (key, value: unknown) {
-    const isMilliseconds = this === message && fields.includes(key);
+    const isHoverDuration =
+      message.type === "request_hover_path" &&
+      key === "durationMs" &&
+      Array.isArray(message.points) &&
+      message.points.includes(this);
+    const isMilliseconds = (this === message && fields.includes(key)) || isHoverDuration;
     return isMilliseconds && typeof value === "number" && Number.isFinite(value)
       ? value > 0
         ? Math.max(1, Math.round(value))

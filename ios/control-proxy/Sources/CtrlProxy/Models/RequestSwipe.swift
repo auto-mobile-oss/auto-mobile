@@ -1,6 +1,7 @@
 import Foundation
 
 public struct RequestSwipe: Decodable, Sendable {
+    public var stylus: StylusOptions? = nil
     public var requestId: String?
     public var x1: Double
     public var y1: Double
@@ -14,11 +15,12 @@ public struct RequestSwipe: Decodable, Sendable {
     public var lockScreen: Bool?
 
     private enum CodingKeys: String, CodingKey {
-        case requestId, x1, y1, x2, y2, duration, frameContext, timeoutMs, lockScreen
+        case stylus, requestId, x1, y1, x2, y2, duration, frameContext, timeoutMs, lockScreen
     }
 
     public init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
+        stylus = try values.decodeIfPresent(StylusOptions.self, forKey: .stylus)
         requestId = try values.decodeIfPresent(String.self, forKey: .requestId)
         x1 = try values.decode(Double.self, forKey: .x1)
         y1 = try values.decode(Double.self, forKey: .y1)

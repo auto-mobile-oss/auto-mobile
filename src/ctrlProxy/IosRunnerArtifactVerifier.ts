@@ -474,6 +474,16 @@ export class IosRunnerArtifactVerifier {
       xctestrunPath,
       path.join(runnerApp, "CtrlProxyUITests-Runner"),
       path.join(runnerApp, "PlugIns", "CtrlProxyUITests.xctest", "CtrlProxyUITests"),
+      ...(platform === "simulator"
+        ? [
+            path.join(
+              runnerApp,
+              "PlugIns",
+              "CtrlProxyUITests.xctest",
+              "automobile-stylus-digitizer",
+            ),
+          ]
+        : []),
     ];
     for (const file of files) {
       const stat = await fs.stat(file).catch((error: unknown) => {

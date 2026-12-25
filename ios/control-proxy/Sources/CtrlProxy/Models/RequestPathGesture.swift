@@ -4,17 +4,31 @@ import Foundation
 public struct PathGesturePoint: Decodable, Equatable, Sendable {
     public var x: Double
     public var y: Double
-    /// Milliseconds after the finger went down. A hold is two points at the same place.
+    public var pressure: Double? = nil
+    public var tilt: Double? = nil
+    public var orientation: Double? = nil
+    /// Milliseconds after contact began. A hold is two points at the same place.
     public var offsetMs: Int
 
-    public init(x: Double, y: Double, offsetMs: Int) {
+    public init(
+        x: Double,
+        y: Double,
+        offsetMs: Int,
+        pressure: Double? = nil,
+        tilt: Double? = nil,
+        orientation: Double? = nil
+    ) {
         self.x = x
         self.y = y
         self.offsetMs = offsetMs
+        self.pressure = pressure
+        self.tilt = tilt
+        self.orientation = orientation
     }
 }
 
 public struct RequestPathGesture: Decodable, Sendable {
+    public var stylus: StylusOptions? = nil
     public var requestId: String?
     public var frameContext: String?
     public var points: [PathGesturePoint]

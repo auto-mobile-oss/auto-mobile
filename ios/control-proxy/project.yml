@@ -63,6 +63,15 @@ targets:
   CtrlProxyUITests:
     type: bundle.ui-testing
     platform: iOS
+    preBuildScripts:
+      - name: Build simulator stylus digitizer
+        script: bash "${SRCROOT}/StylusDigitizer/build.sh"
+        inputFiles:
+          - $(SRCROOT)/StylusDigitizer/build.sh
+          - $(SRCROOT)/StylusDigitizer/stylus-digitizer.m
+          - $(SRCROOT)/StylusDigitizer/StylusDigitizer.entitlements
+        outputFiles:
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/automobile-stylus-digitizer
     sources:
       - path: Tests/CtrlProxyUITests
       # Share the self-contained SwiftPM loopback suite with the UI-test bundle.

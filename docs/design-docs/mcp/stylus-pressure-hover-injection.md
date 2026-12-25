@@ -70,8 +70,8 @@ and ranges before relying on advertised stylus support on other profiles. [devic
 | ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
 | Public XCTest force/pressure          | `press(forDuration:)` / `press(forDuration:thenDragTo:)` are time-based long presses. `XCUIElement` has no public force or Pencil API; a "deep press" is not injectable through public API.                                                                                               | doc                |
 | Private pointer-path API              | `XCPointerEventPath` already drives multi-touch. Known versions (Appium WDA) also expose `pressDownAtOffset:` and sometimes pressure-bearing variants; none are declared or probed here. Whether any selector accepts pressure or a pencil pointer type on the current Xcode is unknown.  | code, device?      |
-| Pencil / stylus on simulator          | No Pencil hardware; a pencil `UITouch` (`type == .pencil`, `force`, `altitudeAngle`, `azimuth`) needs a pencil event path not known to be synthesizable via XCTest.                                                                                                                       | doc, device?       |
-| Hover (iPadOS pointer / Pencil hover) | `UIHoverGestureRecognizer` is driven by a trackpad/mouse on iPad; the simulator maps the host pointer to touches. No known public XCTest API for iOS hover (`XCUIElement.hover()` is macOS to our knowledge). Pencil hover needs M2-class iPad hardware.                                  | doc, device?       |
+| Pencil / stylus on simulator          | Runner-owned virtual stylus digitizer delivers Pencil touches with force, tilt and hover on the simulator; see [simulator injection](../plat/ios/simulator-stylus-hover.md).                                                                                                              | doc, device?       |
+| Hover (iPadOS pointer / Pencil hover) | Simulator stylus hover uses the virtual digitizer and MaxHoverHeight; mouse hover uses two real XCTest mouse-path moves. Public zero-length hover is ineffective on a headless simulator.                                                                                                 | doc, device?       |
 | Physical devices                      | Same XCTest APIs through the runner. Real Pencil input cannot be faked by XCTest; the only candidate is private IOHID digitizer injection (`IOHIDEventSystemClient*`), with precedent in the keyboard and vendor-defined events above. Needs on-device validation and entitlement checks. | doc, code, device? |
 | Recording                             | No `getevent` equivalent; recording stylus on iOS is out of scope.                                                                                                                                                                                                                        | doc                |
 
@@ -120,7 +120,7 @@ Rationale:
   `adb-input-source`, `instrumentation`, `uinput`, emulator gRPC) chosen by required
   features; finger-only requests keep the fast CtrlProxy path; the interface needs
   a fake.
-- Tilt and buttons stay Android-only until iOS can honour them.
+- Tilt and azimuth are supported on the iOS simulator; barrel buttons and eraser remain Android-only.
 
 ## Recording representation
 

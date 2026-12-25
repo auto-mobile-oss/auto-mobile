@@ -27,6 +27,7 @@ public struct ConnectedEvent: Codable, Sendable {
         type = "connected"
         self.id = id
         supportedCommands = CommandHandler.supportedRequestTypes(in: environment).map(\.rawValue).sorted()
-        supportedFeatures = RunnerFeature.allCases.map(\.rawValue).sorted()
+        supportedFeatures = RunnerFeature.allCases.filter { $0 != .simulatorStylusV1 || environment == .simulator }
+            .map(\.rawValue).sorted()
     }
 }

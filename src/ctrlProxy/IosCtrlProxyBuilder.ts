@@ -969,6 +969,17 @@ export class IosCtrlProxyBuilder {
       // re-cut archive no longer carries a top-level CtrlProxyTests.xctest. The sole test
       // bundle is now CtrlProxyUITests.xctest, embedded in the runner app's PlugIns dir.
       path.join(buildDir, "CtrlProxyUITests-Runner.app", "PlugIns", "CtrlProxyUITests.xctest"),
+      ...(platform === "simulator"
+        ? [
+            path.join(
+              buildDir,
+              "CtrlProxyUITests-Runner.app",
+              "PlugIns",
+              "CtrlProxyUITests.xctest",
+              "automobile-stylus-digitizer",
+            ),
+          ]
+        : []),
     ];
 
     for (const requiredPath of requiredPaths) {

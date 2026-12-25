@@ -41,6 +41,7 @@ import {
   StylusOutcomeIndeterminateError,
   dispatchStylusSwipe,
   stylusRefusal,
+  iosStylusOptions,
 } from "./stylusPointer";
 import { type AndroidCtrlProxy } from "../observe/android";
 import {
@@ -397,6 +398,13 @@ export class SwipeAtCoordinate extends BaseVisualChange {
     rejectTvosTouch(this.device.platform, "swipeOn");
     const { from, to } = resolved;
     const base = { x1: from.x, y1: from.y, x2: to.x, y2: to.y };
+    if (this.device.platform === "ios") {
+      return this.executeGesture.swipe(
+        base,
+        { duration, displayFence: fence, stylus: iosStylusOptions(pointer) },
+        { signal },
+      );
+    }
     try {
       if (pointerNeedsInstrumentation(pointer)) {
         // Pressure, tilt, orientation or buttons: instrumentation or root-only uinput, refused
@@ -468,6 +476,7 @@ export class SwipeAtCoordinate extends BaseVisualChange {
       const stylusError = stylusRefusal({
         pointer: options.pointer,
         platform: this.device.platform,
+        deviceId: this.device.deviceId,
         gesture: "swipe",
         display: options.display,
       });

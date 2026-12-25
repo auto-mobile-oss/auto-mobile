@@ -284,6 +284,7 @@ public final class CtrlProxy {
     #endif
 
     public func stop() {
+        Task { await commandHandler.pointerInput.shutdown() }
         isStopped = true
         stopSamplers()
         server.stop()

@@ -64,6 +64,10 @@ export class FakeIOSCtrlProxyBundleDownloader implements CtrlProxyIosBundleDownl
     );
     await fs.mkdir(path.dirname(xctestBinary), { recursive: true });
     await fs.writeFile(xctestBinary, "fake CtrlProxy code");
+    await fs.writeFile(
+      path.join(path.dirname(xctestBinary), "automobile-stylus-digitizer"),
+      "fake simulator digitizer",
+    );
 
     if (this.includeDeviceProducts) {
       const deviceDir = path.join(extractionRoot, "Build", "Products", "Debug-iphoneos");

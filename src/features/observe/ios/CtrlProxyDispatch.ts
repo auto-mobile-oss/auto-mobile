@@ -1,3 +1,4 @@
+import type { PointerOption } from "../../../models/PointerOption";
 import { ActionableError } from "../../../models/ActionableError";
 import { combineWithAmbientAbort } from "../../../utils/AbortContext";
 import { errorMessage } from "../../../utils/describeUnknownError";
@@ -14,6 +15,7 @@ export type IOSDispatchResult<T> = T & Pick<CtrlProxyActionResult, "dispatched" 
 /** {@link DispatchOptions} plus the observed frame the command is fenced to. */
 export interface IosFrameDispatchOptions extends DispatchOptions {
   frameContext?: string;
+  stylus?: Pick<PointerOption, "pressure" | "tilt" | "orientation">;
 }
 
 /**
@@ -29,6 +31,7 @@ const IOS_WIRE_DEADLINE_REQUEST_TYPES: ReadonlySet<string> = new Set([
   "request_drag",
   "request_pinch",
   "request_path_gesture",
+  "request_hover_path",
   "request_set_text",
   "request_append_text",
   "request_clear_text",

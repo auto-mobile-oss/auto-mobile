@@ -484,6 +484,21 @@ describe("authoritative iOS local builds", () => {
     expect(downloader.downloadedUrls).toEqual([]);
   });
 
+  test("a simulator build without its bundled stylus helper fails before launch", async () => {
+    await placeLocalProducts();
+    const helper = path.join(
+      productsDir,
+      "Debug-iphonesimulator",
+      "CtrlProxyUITests-Runner.app",
+      "PlugIns",
+      "CtrlProxyUITests.xctest",
+      "automobile-stylus-digitizer",
+    );
+    await fs.rm(helper);
+    await expect(builder.needsRebuild("simulator")).rejects.toThrow("automobile-stylus-digitizer");
+    expect(downloader.downloadedUrls).toEqual([]);
+  });
+
   test("manager setup surfaces the missing local build instead of downloading", async () => {
     PortManager.setPortAvailabilityCheckerForTesting({ isPortAvailable: () => true });
     const deviceApps = new DeviceAppManager();

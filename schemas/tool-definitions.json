@@ -5949,30 +5949,30 @@
           "type": "object",
           "properties": {
             "toolType": {
-              "description": "Inject a stylus, or the pen's eraser end, instead of a finger (Android 12+, API 31). Pressure other than 1, tilt, orientation, buttons and any dragPath need stylus_input_v1 or a root adb shell with a uinput tool. An eraser needs a root adb shell with a uinput tool and supports pressure, tilt, orientation and buttons",
+              "description": "Inject a stylus, or the pen's eraser end, instead of a finger (Android 12+, API 31; stylus also on the iOS simulator). iOS supports pressure, tilt and orientation; eraser, buttons, doubleTap, display selection and physical iOS devices are refused. Pressure other than 1, tilt, orientation, buttons and any dragPath need stylus_input_v1 or a root adb shell with a uinput tool. An eraser needs a root adb shell with a uinput tool and supports pressure, tilt, orientation and buttons",
               "type": "string",
               "enum": ["stylus", "eraser"]
             },
             "pressure": {
-              "description": "Stylus pressure 0-1. 1 or omitted uses the shell route; any other value needs stylus_input_v1 (Android 12+) or a root adb shell with a uinput tool, and is refused before input otherwise",
+              "description": "Stylus pressure 0-1 (default 1). Supported on the iOS simulator. On Android, 1 or omitted uses the shell route; any other value needs stylus_input_v1 (Android 12+) or a root adb shell with a uinput tool, and is refused before input otherwise",
               "type": "number",
               "minimum": 0,
               "maximum": 1
             },
             "tilt": {
-              "description": "Stylus tilt in radians from the surface normal, 0 to PI/2 (Android 12+)",
+              "description": "Stylus tilt in radians from the surface normal, 0 to PI/2 (Android 12+ and iOS simulator)",
               "type": "number",
               "minimum": 0,
               "maximum": 1.5707963267948966
             },
             "orientation": {
-              "description": "Stylus orientation in radians, -PI to PI (Android 12+)",
+              "description": "Stylus orientation in radians, -PI to PI (Android 12+ and iOS simulator)",
               "type": "number",
               "minimum": -3.141592653589793,
               "maximum": 3.141592653589793
             },
             "buttons": {
-              "description": "Barrel buttons held for the gesture (Android 12+)",
+              "description": "Barrel buttons held for the gesture (Android 12+ only; refused on iOS)",
               "minItems": 1,
               "maxItems": 2,
               "type": "array",
@@ -6016,7 +6016,7 @@
       },
       "required": ["points"],
       "additionalProperties": false,
-      "description": "Drag one finger along a polyline of points with per-segment timing, an initial hold and a release hold (Android and iOS). Use for drawing, unlock patterns, sliders, and long press then drag. With pointer: { toolType: \"stylus\" } it draws with a stylus (Android 12+) with per-point pressure and tilt, and is refused instead of using a finger if the device cannot."
+      "description": "Drag one finger along a polyline of points with per-segment timing, an initial hold and a release hold (Android and iOS). Use for drawing, unlock patterns, sliders, and long press then drag. With pointer: { toolType: \"stylus\" } it draws with a stylus (Android 12+ and iOS simulator) with per-point pressure and tilt, and is refused instead of using a finger if the device cannot. iOS refuses eraser, buttons, display selection and physical devices."
     }
   },
   {
@@ -14513,7 +14513,7 @@
       },
       "required": ["points"],
       "additionalProperties": false,
-      "description": "Hover a stylus or mouse over a path of points with no contact: hover enter, move and exit (Android, needs the hover_input_v1 capability or, for a stylus, a root adb shell with a writable /dev/uinput; refused on iOS and otherwise, never turned into a touch)."
+      "description": "Hover a stylus or mouse over a path with no contact (Android and iOS simulator). Android needs hover_input_v1 or, for a stylus, a root adb shell with writable /dev/uinput. iOS simulator supports stylus distance and mouse paths; physical iOS, tvOS and iOS display selection are refused before input. Never substitutes a touch."
     }
   },
   {
@@ -59171,30 +59171,30 @@
           "type": "object",
           "properties": {
             "toolType": {
-              "description": "Inject a stylus, or the pen's eraser end, instead of a finger (Android 12+, API 31). Pressure other than 1, tilt, orientation, buttons and any dragPath need stylus_input_v1 or a root adb shell with a uinput tool. An eraser needs a root adb shell with a uinput tool and supports pressure, tilt, orientation and buttons",
+              "description": "Inject a stylus, or the pen's eraser end, instead of a finger (Android 12+, API 31; stylus also on the iOS simulator). iOS supports pressure, tilt and orientation; eraser, buttons, doubleTap, display selection and physical iOS devices are refused. Pressure other than 1, tilt, orientation, buttons and any dragPath need stylus_input_v1 or a root adb shell with a uinput tool. An eraser needs a root adb shell with a uinput tool and supports pressure, tilt, orientation and buttons",
               "type": "string",
               "enum": ["stylus", "eraser"]
             },
             "pressure": {
-              "description": "Stylus pressure 0-1. 1 or omitted uses the shell route; any other value needs stylus_input_v1 (Android 12+) or a root adb shell with a uinput tool, and is refused before input otherwise",
+              "description": "Stylus pressure 0-1 (default 1). Supported on the iOS simulator. On Android, 1 or omitted uses the shell route; any other value needs stylus_input_v1 (Android 12+) or a root adb shell with a uinput tool, and is refused before input otherwise",
               "type": "number",
               "minimum": 0,
               "maximum": 1
             },
             "tilt": {
-              "description": "Stylus tilt in radians from the surface normal, 0 to PI/2 (Android 12+)",
+              "description": "Stylus tilt in radians from the surface normal, 0 to PI/2 (Android 12+ and iOS simulator)",
               "type": "number",
               "minimum": 0,
               "maximum": 1.5707963267948966
             },
             "orientation": {
-              "description": "Stylus orientation in radians, -PI to PI (Android 12+)",
+              "description": "Stylus orientation in radians, -PI to PI (Android 12+ and iOS simulator)",
               "type": "number",
               "minimum": -3.141592653589793,
               "maximum": 3.141592653589793
             },
             "buttons": {
-              "description": "Barrel buttons held for the gesture (Android 12+)",
+              "description": "Barrel buttons held for the gesture (Android 12+ only; refused on iOS)",
               "minItems": 1,
               "maxItems": 2,
               "type": "array",
@@ -62433,30 +62433,30 @@
           "type": "object",
           "properties": {
             "toolType": {
-              "description": "Inject a stylus, or the pen's eraser end, instead of a finger (Android 12+, API 31). Pressure other than 1, tilt, orientation, buttons and any dragPath need stylus_input_v1 or a root adb shell with a uinput tool. An eraser needs a root adb shell with a uinput tool and supports pressure, tilt, orientation and buttons",
+              "description": "Inject a stylus, or the pen's eraser end, instead of a finger (Android 12+, API 31; stylus also on the iOS simulator). iOS supports pressure, tilt and orientation; eraser, buttons, doubleTap, display selection and physical iOS devices are refused. Pressure other than 1, tilt, orientation, buttons and any dragPath need stylus_input_v1 or a root adb shell with a uinput tool. An eraser needs a root adb shell with a uinput tool and supports pressure, tilt, orientation and buttons",
               "type": "string",
               "enum": ["stylus", "eraser"]
             },
             "pressure": {
-              "description": "Stylus pressure 0-1. 1 or omitted uses the shell route; any other value needs stylus_input_v1 (Android 12+) or a root adb shell with a uinput tool, and is refused before input otherwise",
+              "description": "Stylus pressure 0-1 (default 1). Supported on the iOS simulator. On Android, 1 or omitted uses the shell route; any other value needs stylus_input_v1 (Android 12+) or a root adb shell with a uinput tool, and is refused before input otherwise",
               "type": "number",
               "minimum": 0,
               "maximum": 1
             },
             "tilt": {
-              "description": "Stylus tilt in radians from the surface normal, 0 to PI/2 (Android 12+)",
+              "description": "Stylus tilt in radians from the surface normal, 0 to PI/2 (Android 12+ and iOS simulator)",
               "type": "number",
               "minimum": 0,
               "maximum": 1.5707963267948966
             },
             "orientation": {
-              "description": "Stylus orientation in radians, -PI to PI (Android 12+)",
+              "description": "Stylus orientation in radians, -PI to PI (Android 12+ and iOS simulator)",
               "type": "number",
               "minimum": -3.141592653589793,
               "maximum": 3.141592653589793
             },
             "buttons": {
-              "description": "Barrel buttons held for the gesture (Android 12+)",
+              "description": "Barrel buttons held for the gesture (Android 12+ only; refused on iOS)",
               "minItems": 1,
               "maxItems": 2,
               "type": "array",

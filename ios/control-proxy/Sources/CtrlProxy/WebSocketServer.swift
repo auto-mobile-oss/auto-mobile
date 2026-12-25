@@ -549,6 +549,7 @@ final class WebSocketServer: @unchecked Sendable {
                 "request_drag",
                 "request_pinch",
                 "request_path_gesture",
+                "request_hover_path",
                 "request_press_key",
             ]
             let diagnostics = gestureCommands.contains(request.typeString) ? GesturePhaseDiagnostics(

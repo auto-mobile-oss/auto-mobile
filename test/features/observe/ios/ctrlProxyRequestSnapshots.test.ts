@@ -357,6 +357,20 @@ const SNAPSHOT_SPECS: SnapshotSpec[] = [
       }),
   },
   {
+    name: "request_hover_path",
+    builder: "CtrlProxyGestures.requestHoverPath",
+    invoke: (h) =>
+      new CtrlProxyGestures(h.context).requestHoverPath(
+        [
+          { x: 12.5, y: 24.25, distance: 0.5 },
+          { x: 40.75, y: 80.5, durationMs: 100, distance: 0.2 },
+        ],
+        "stylus",
+        5000,
+        { frameContext: "frame-42" },
+      ),
+  },
+  {
     name: "request_path_gesture",
     builder: "CtrlProxyGestures.requestPathGesture",
     invoke: (h) =>
@@ -894,6 +908,19 @@ describe("iOS integer millisecond request boundary", () => {
       });
     }
   }
+
+  test("hover rounds only per-point duration and the transport budget", () => {
+    const message = {
+      type: "request_hover_path",
+      points: [{ x: 1.25, y: 2.5, durationMs: 16.4, distance: 0.75 }],
+      timeoutMs: 5000.5,
+    };
+    expect(JSON.parse(serializeIosRequest(message))).toEqual({
+      ...message,
+      points: [{ ...message.points[0], durationMs: 16 }],
+      timeoutMs: 5001,
+    });
+  });
 
   test("live gesture and VoiceOver builders share the serializer", async () => {
     const specs: SnapshotSpec[] = [

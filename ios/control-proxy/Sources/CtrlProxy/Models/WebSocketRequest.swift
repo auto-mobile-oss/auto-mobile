@@ -19,6 +19,7 @@ public enum WebSocketRequest: Decodable, Sendable {
     case drag(RequestDrag)
     case pinch(RequestPinch)
     case pathGesture(RequestPathGesture)
+    case hoverPath(RequestHoverPath)
 
     case setText(RequestSetText)
     case appendText(RequestAppendText)
@@ -100,7 +101,7 @@ public enum WebSocketRequest: Decodable, Sendable {
         case .requestHierarchy, .requestHierarchyIfStale, .setHierarchyPollInterval, .requestScreenshot:
             return try decodeHierarchy(requestType, from: decoder)
         case .requestTapCoordinates, .requestSwipe, .requestTwoFingerSwipe, .requestMultiFingerSwipe, .requestDrag,
-             .requestPinch, .requestPathGesture:
+             .requestPinch, .requestPathGesture, .requestHoverPath:
             return try decodeGesture(requestType, from: decoder)
         case .requestSetText, .requestAppendText, .requestClearText, .requestImeAction, .requestSelectAll,
              .requestPressKey, .requestKeyboard:
@@ -156,6 +157,8 @@ public enum WebSocketRequest: Decodable, Sendable {
             return try .pinch(RequestPinch(from: decoder))
         case .requestPathGesture:
             return try .pathGesture(RequestPathGesture(from: decoder))
+        case .requestHoverPath:
+            return try .hoverPath(RequestHoverPath(from: decoder))
         default:
             throw CommandError.unknownCommand(requestType.rawValue)
         }
@@ -328,6 +331,7 @@ public enum WebSocketRequest: Decodable, Sendable {
         case .drag: return .requestDrag
         case .pinch: return .requestPinch
         case .pathGesture: return .requestPathGesture
+        case .hoverPath: return .requestHoverPath
         case .setText: return .requestSetText
         case .appendText: return .requestAppendText
         case .clearText: return .requestClearText
@@ -424,6 +428,7 @@ public enum WebSocketRequest: Decodable, Sendable {
         case let .drag(payload): return payload
         case let .pinch(payload): return payload
         case let .pathGesture(payload): return payload
+        case let .hoverPath(payload): return payload
         case let .setText(payload): return payload
         case let .appendText(payload): return payload
         case let .clearText(payload): return payload

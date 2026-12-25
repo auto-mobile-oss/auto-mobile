@@ -5,6 +5,7 @@ import Foundation
 // coordinates. `Double` decodes both integer and fractional JSON numbers (#2909).
 // Durations, finger counts, and rotation stay in their original numeric types.
 public struct RequestTapCoordinates: Decodable, Sendable {
+    public var stylus: StylusOptions? = nil
     public var requestId: String?
     public var x: Double
     public var y: Double

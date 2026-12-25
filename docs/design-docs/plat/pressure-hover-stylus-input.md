@@ -1,7 +1,8 @@
 # Pressure, hover and stylus input
 
-AutoMobile injects finger touches and Android stylus input, including pressure
-curves and hover through capable routes. Apple Pencil injection remains unsupported.
+AutoMobile injects finger touches, Android stylus input and simulator Apple Pencil
+input, including pressure curves and hover through capable routes. Physical iOS
+stylus input remains unsupported.
 This note describes each platform's input contract and evidence (#12539). Companion spike:
 [Stylus, pressure and hover injection](../mcp/stylus-pressure-hover-injection.md).
 
@@ -151,46 +152,17 @@ also reads pen data (**Source**):
 
 ## iOS
 
-### What the runner can carry today: touches only
+### Simulator input
 
-**Source:** CtrlProxy already drives private `XCPointerEventPath` /
-`XCSynthesizedEventRecord` for pinch and multi-finger swipe
-(`ObjCExceptionCatcher.m`), guarded by selector probes so a missing symbol is
-reported as an availability gap, not a crash. Its own declaration of
-`XCPointerEventPath` (`ObjCExceptionCatcher.h`) exposes only touch initialization,
-`moveToPoint:atOffset:` and `liftUpAtOffset:`. The pressure and mouse selectors below
-come from the header of the WebDriverAgent fork of those private classes
-(`PrivateHeaders/XCTest/XCPointerEventPath.h`); CtrlProxy neither declares nor calls
-them, so they are only a _potential_ private API until the runner adds and exercises
-them. That header declares:
+The runner uses a bundled virtual-digitizer helper for Pencil touches, pressure,
+tilt, azimuth and hover. The helper owns its simulator-only HID entitlements and
+is spawned directly by the runner. See [simulator stylus and hover](ios/simulator-stylus-hover.md)
+for the entitlement constraint, coordinate mapping, HID-to-UIKit values and lifecycle.
 
-- touch paths: `initForTouchAtPoint:offset:`, `moveToPoint:atOffset:`,
-  `liftUpAtOffset:`;
-- pressure: `pressDownWithPressure:atOffset:` and
-  `pressDownWithPressure:stage:phase:atOffset:`;
-- mouse/pointer paths: `initForMouseEvents*`, `moveMouseToPoint:atOffset:duration:`,
-  `pressButton:`, `releaseButton:`, `dragWithButton:`, plus `scrollWithDeltaVector:`;
-- `deviceID` and `pathType` properties.
-
-It declares nothing for Apple Pencil tilt, azimuth, roll or hover, and no stylus
-tool type.
-
-The simulator probe in #13083 establishes two limits:
-
-- **Pressure.** The private pressure selectors accept and range-check values, and
-  raw `XCPointerEvent` pressure is delivered, but `UITouch.force` stays `0.000`.
-  Pressure and Pencil injection are a no-go on the simulator: pressure has no
-  observable effect, and selector inventory exposes no pen, Pencil, tilt, azimuth,
-  altitude or tool-type selector on `XCPointerEvent`, `XCPointerEventPath` or
-  `XCSynthesizedEventRecord`. `setDeviceID` values 0–3 still produce touch type 0.
-  Public force press returns "Force press events are not supported for this device."
-  A pressure fallback cannot be validated there. **Reported:** Appium pressure
-  actions likewise succeed without visible effect
-  ([Appium forum thread](https://discuss.appium.io/t/uitouch-with-force-pressure/30470)).
-- **Hover.** Mouse pointer paths produce `UIHoverGestureRecognizer` begin/end
-  callbacks on the simulator. Pencil hover is not observed. Public
-  `XCUIElement.hover()` and `XCUICoordinate.hover()` exist, but this observation is
-  from mouse pointer paths and does not establish the public calls' behavior.
+Private XCTest pressure selectors still produce finger touches with zero force;
+they are not used for stylus input. Mouse hover uses a private pointer path with
+at least two real moves. Public hover's single zero-length move does not generate
+hover on a headless simulator.
 
 ### Physical devices
 
@@ -202,16 +174,16 @@ platforms), so there is no iOS recorder representation to extend.
 
 ## Capability matrix
 
-| Capability                          | Android emulator                                                                                                              | Android device                                     | iOS simulator                                                         | iOS device                  |
-| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- | --------------------------------------------------------------------- | --------------------------- |
-| Stylus tool type, constant pressure | Supported via `adb shell input stylus` on API 31+; API 30 reports tool type `UNKNOWN` (**Measured**)                          | Same (**Source**)                                  | No-go: no Pencil tool type; accepted pressure leaves force 0 (#13083) | Unverified                  |
-| Pressure curve                      | Instrumentation, `uinput` (root) and gRPC pen (**Measured**)                                                                  | Unverified (`UiAutomation`; `uinput` is root-only) | No-go: accepted pressure leaves force 0 (#13083)                      | Unverified                  |
-| Tilt, eraser, barrel button         | Tilt and button via instrumentation (**Measured**) or `uinput` encoding (**Source**); eraser via `uinput` only (**Measured**) | Unverified (`UiAutomation`; `uinput` is root-only) | No-go via known paths: no pen or tool-type selectors (#13083)         | Impossible without a Pencil |
-| Hover                               | Instrumentation (stylus or mouse) and `uinput` (**Measured**)                                                                 | Unverified (`UiAutomation`; `uinput` is root-only) | Observed on mouse pointer paths; Pencil hover not observed (#13083)   | Unverified                  |
-| Records the above                   | Tool type, pressure series and positioned hover with distance (**Source**)                                                    | Same (**Source**)                                  | No (**Source**, Android-only recorder)                                | No (**Source**)             |
+| Capability                          | Android emulator                                                                                                              | Android device                                     | iOS simulator                                              | iOS device                  |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- | ---------------------------------------------------------- | --------------------------- |
+| Stylus tool type, constant pressure | Supported via `adb shell input stylus` on API 31+; API 30 reports tool type `UNKNOWN` (**Measured**)                          | Same (**Source**)                                  | Virtual digitizer: Pencil tool type and raw pressure × 700 | Unverified                  |
+| Pressure curve                      | Instrumentation, `uinput` (root) and gRPC pen (**Measured**)                                                                  | Unverified (`UiAutomation`; `uinput` is root-only) | Virtual digitizer with interpolated pressure               | Unverified                  |
+| Tilt, eraser, barrel button         | Tilt and button via instrumentation (**Measured**) or `uinput` encoding (**Source**); eraser via `uinput` only (**Measured**) | Unverified (`UiAutomation`; `uinput` is root-only) | Tilt and azimuth supported; eraser and buttons refused     | Impossible without a Pencil |
+| Hover                               | Instrumentation (stylus or mouse) and `uinput` (**Measured**)                                                                 | Unverified (`UiAutomation`; `uinput` is root-only) | Stylus distance and mouse pointer paths supported          | Unverified                  |
+| Records the above                   | Tool type, pressure series and positioned hover with distance (**Source**)                                                    | Same (**Source**)                                  | No (**Source**, Android-only recorder)                     | No (**Source**)             |
 
-"Supported" means a documented path exists in source. Mouse pointer hover is
-observed on the iOS simulator; pressure and Pencil injection are a no-go there.
+"Supported" means a documented path exists in source. Simulator pressure and
+Pencil hover use the virtual digitizer; mouse hover uses XCTest pointer paths.
 
 ## Direction
 
@@ -241,11 +213,10 @@ Open items are answered by running them, each as a follow-up issue (below):
 1. **Android:** a physical pen device's `dumpsys input` axes, emulator-console
    `event send`, how a panel key or role maps onto `-d DISPLAY_ID`, and whether two shell
    invocations hold a double-tap interval.
-2. **iOS simulator:** the probe in #13083 (Xcode 26.6, iPad Pro 13-inch (M5),
-   iOS 26.5, base `f8d061423c9`) establishes pressure and Pencil injection as a
-   no-go: accepted pressure leaves `UITouch.force` at 0, and no Pencil tool type
-   is exposed. Mouse pointer hover produces `UIHoverGestureRecognizer` begin/end;
-   Pencil hover is not observed.
+2. **iOS simulator:** verify Pencil touch type, normalized pressure, tilt, azimuth
+   and hover distance with the virtual-digitizer route; verify mouse hover with
+   a two-move pointer path. Public hover and XCTest pressure selectors do not
+   establish these capabilities.
 3. **Physical iOS device:** repeat the probe if a device is available; otherwise
    record Pencil as out of scope.
 

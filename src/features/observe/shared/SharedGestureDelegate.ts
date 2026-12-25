@@ -1,3 +1,4 @@
+import type { PointerOption } from "../../../models/PointerOption";
 /**
  * SharedGestureDelegate - Unified delegate for gesture operations.
  *
@@ -46,6 +47,7 @@ export interface PinchRequest {
 
 /** Everything `request_tap_coordinates` needs; the tap twin of `PinchRequest`. */
 export interface TapRequest {
+  stylus?: Pick<PointerOption, "pressure" | "tilt" | "orientation">;
   doubleTap?: true;
   x: number;
   y: number;
@@ -150,6 +152,7 @@ export class SharedGestureDelegate {
         ...displayParams,
         ...this.tapDiagnosticParams(),
         ...(tap.doubleTap ? { doubleTap: true } : {}),
+        ...(tap.stylus === undefined ? {} : { stylus: tap.stylus }),
       }),
       requiredCapability:
         displayParams.displayId === undefined ? undefined : "gesture_display_id_v1",
@@ -212,6 +215,9 @@ export class SharedGestureDelegate {
         y2: this.coord(y2),
         duration,
         ...this.swipeContextParams(contextOptions),
+        ...(this.config.includeSwipeTimeoutMs && request.stylus !== undefined
+          ? { stylus: request.stylus }
+          : {}),
         ...(this.config.includeSwipeTimeoutMs ? { timeoutMs } : {}),
         ...displayParams,
       }),

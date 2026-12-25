@@ -44,8 +44,8 @@ final class CommandHandler: CommandHandling {
             case .setVoiceOverState:
                 // DefaultVoiceOverToggle drives Settings on a physical device.
                 return environment == .device
-            case .setHingeAngle:
-                // DefaultHingeAngleSetter has a simulator-only implementation.
+            case .setHingeAngle, .requestHoverPath:
+                // Hinge controls and pointer hover are simulator-only.
                 return environment == .simulator
             default:
                 // The exhaustive WebSocketRequest decoder and dispatch switch
@@ -56,6 +56,7 @@ final class CommandHandler: CommandHandling {
     }
 
     let elementLocator: any ElementLocating
+    let pointerInput: any SimulatorPointerInput
     let gesturePerformer: any GesturePerforming
     let perf: any PerfTracking
     let sdkHierarchyClient: (any SdkHierarchyFetching)?
@@ -94,9 +95,11 @@ final class CommandHandler: CommandHandling {
         siriControl: any SiriControlling = DefaultSiriControl(),
         frameContext: FrameContext = FrameContext(),
         rotationTimer: any ProxyTimer = SystemTimer(),
-        hierarchyPairRecorder: (any HierarchyPairRecording)? = nil
+        hierarchyPairRecorder: (any HierarchyPairRecording)? = nil,
+        pointerInput: any SimulatorPointerInput = DefaultSimulatorPointerInput()
     ) {
         self.elementLocator = elementLocator
+        self.pointerInput = pointerInput
         self.gesturePerformer = gesturePerformer
         self.perf = perf
         self.sdkHierarchyClient = sdkHierarchyClient
@@ -168,7 +171,7 @@ final class CommandHandler: CommandHandling {
         switch request {
         case .requestHierarchy, .requestHierarchyIfStale, .setHierarchyPollInterval, .requestScreenshot:
             return try await dispatchHierarchy(request, startTime: startTime)
-        case .tapCoordinates, .swipe, .twoFingerSwipe, .multiFingerSwipe, .drag, .pinch, .pathGesture:
+        case .tapCoordinates, .swipe, .twoFingerSwipe, .multiFingerSwipe, .drag, .pinch, .pathGesture, .hoverPath:
             return try await dispatchGesture(
                 request,
                 startTime: startTime,
@@ -239,6 +242,8 @@ final class CommandHandler: CommandHandling {
             return try await handlePinch(payload, startTime: startTime)
         case let .pathGesture(payload):
             return try await handlePathGesture(payload, startTime: startTime)
+        case let .hoverPath(payload):
+            return try await handleHoverPath(payload, startTime: startTime)
         default:
             throw CommandError.unknownCommand(request.typeString)
         }

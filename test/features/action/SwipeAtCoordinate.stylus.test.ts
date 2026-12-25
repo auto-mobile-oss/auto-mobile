@@ -71,12 +71,12 @@ describe("swipeAt stylus pointer (#13081)", () => {
     },
   );
 
-  test("iOS fails as Android-only and sends no gesture", async () => {
+  test("physical iOS fails before input and sends no gesture", async () => {
     const fake = createSwipeAt(IOS);
     const result = await fake.swipeAt.execute(stylusSwipe());
 
     expect(result.success).toBe(false);
-    expect(result.error).toContain("Android-only");
+    expect(result.error).toContain("physical iOS");
     expect(fake.swipes).toEqual([]);
   });
 

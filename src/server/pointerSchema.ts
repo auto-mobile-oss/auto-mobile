@@ -11,7 +11,7 @@ export const pointerSchema = z
     toolType: z
       .enum(["stylus", "eraser"])
       .describe(
-        "Inject a stylus, or the pen's eraser end, instead of a finger (Android 12+, API 31). Pressure other than 1, tilt, orientation, buttons and any dragPath need stylus_input_v1 or a root adb shell with a uinput tool. An eraser needs a root adb shell with a uinput tool and supports pressure, tilt, orientation and buttons",
+        "Inject a stylus, or the pen's eraser end, instead of a finger (Android 12+, API 31; stylus also on the iOS simulator). iOS supports pressure, tilt and orientation; eraser, buttons, doubleTap, display selection and physical iOS devices are refused. Pressure other than 1, tilt, orientation, buttons and any dragPath need stylus_input_v1 or a root adb shell with a uinput tool. An eraser needs a root adb shell with a uinput tool and supports pressure, tilt, orientation and buttons",
       ),
     pressure: z
       .number()
@@ -19,27 +19,29 @@ export const pointerSchema = z
       .max(1)
       .optional()
       .describe(
-        "Stylus pressure 0-1. 1 or omitted uses the shell route; any other value needs stylus_input_v1 (Android 12+) or a root adb shell with a uinput tool, and is refused before input otherwise",
+        "Stylus pressure 0-1 (default 1). Supported on the iOS simulator. On Android, 1 or omitted uses the shell route; any other value needs stylus_input_v1 (Android 12+) or a root adb shell with a uinput tool, and is refused before input otherwise",
       ),
     tilt: z
       .number()
       .min(0)
       .max(Math.PI / 2)
       .optional()
-      .describe("Stylus tilt in radians from the surface normal, 0 to PI/2 (Android 12+)"),
+      .describe(
+        "Stylus tilt in radians from the surface normal, 0 to PI/2 (Android 12+ and iOS simulator)",
+      ),
     orientation: z
       .number()
       .min(-Math.PI)
       .max(Math.PI)
       .optional()
-      .describe("Stylus orientation in radians, -PI to PI (Android 12+)"),
+      .describe("Stylus orientation in radians, -PI to PI (Android 12+ and iOS simulator)"),
     buttons: z
       .array(z.enum(["primary", "secondary"]))
       .min(1)
       .max(2)
       .refine((buttons) => new Set(buttons).size === buttons.length, "buttons must not repeat")
       .optional()
-      .describe("Barrel buttons held for the gesture (Android 12+)"),
+      .describe("Barrel buttons held for the gesture (Android 12+ only; refused on iOS)"),
   })
   .strict()
   .describe(

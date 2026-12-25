@@ -146,7 +146,7 @@ describe("dragPath with a stylus pointer (#13099)", () => {
     expect(route.injected).toEqual([]);
   });
 
-  test("iOS is refused as Android-only", async () => {
+  test("physical iOS is refused", async () => {
     const route = new FakePointerInjector("instrumentation");
     const result = await create(ios, route, []).execute({
       points: [
@@ -156,7 +156,7 @@ describe("dragPath with a stylus pointer (#13099)", () => {
       pointer: stylus,
     });
     expect(result.success).toBe(false);
-    expect(result.error).toContain("Android-only");
+    expect(result.error).toContain("physical iOS");
     expect(route.injected).toEqual([]);
   });
 });

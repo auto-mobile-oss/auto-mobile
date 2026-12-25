@@ -65,13 +65,13 @@ describe("stylus pointer capability (#13081)", () => {
     },
   );
 
-  test("iOS is refused as Android-only", async () => {
+  test("physical iOS is refused", async () => {
     const refusal = await checkStylusPointer(adbWithSdk(34), {
       pointer: stylus,
       platform: "ios",
       gesture: "tap",
     });
-    expect(refusal).toContain("Android-only");
+    expect(refusal).toContain("physical iOS");
   });
 
   test("doubleTap is refused until two shell invocations are shown to hold the interval", async () => {
@@ -140,7 +140,7 @@ describe("stylus pointer capability (#13081)", () => {
       platform: "ios",
       gesture: "tap",
     });
-    expect(refusal).toContain('"eraser" is Android-only');
+    expect(refusal).toContain("does not support eraser");
   });
 
   test("a request without a pointer is untouched", async () => {

@@ -54,7 +54,7 @@ A read never writes settings on a device another session holds. A sessionless re
 | ↔️ <code>swipeAt</code>       | Swipe between two screen points                                                                                                                                                     |
 | 🫳 <code>dragAndDrop</code>   | Drag and drop element                                                                                                                                                               |
 | 〰️ <code>dragPath</code>      | Drag a finger along a timed path                                                                                                                                                    |
-| 🖱️ <code>hoverAt</code>       | Hover a stylus or mouse over a path with no contact (Android)                                                                                                                       |
+| 🖱️ <code>hoverAt</code>       | Hover a stylus or mouse over a path with no contact (Android and iOS simulator)                                                                                                     |
 | 🤌 <code>pinchOn</code>       | Pinch to zoom                                                                                                                                                                       |
 | 🖐️ <code>multiTouch</code>    | Simultaneous 2-5 finger tap, long press, or swipe at a screen point                                                                                                                 |
 | ⌨️ <code>sendKeys</code>      | Execute ordered typing, clear, raw-key, and semantic IME commands                                                                                                                   |
@@ -206,7 +206,7 @@ virtual loopback device the default input) or the AVD audio settings. The `messa
 
 ### Stylus pointer on `tapAt`, `swipeAt` and `dragPath`
 
-`pointer: { toolType: "stylus" }` injects a stylus instead of a finger (Android only; never falls back to a finger).
+`pointer: { toolType: "stylus" }` injects a stylus instead of a finger (Android and iOS simulator; never falls back to a finger).
 
 | `pointer` shape                                                                                                      | Route                     | Needs                           |
 | -------------------------------------------------------------------------------------------------------------------- | ------------------------- | ------------------------------- |
@@ -224,14 +224,13 @@ virtual pen; each stroke starts about 4 seconds later while the pen attaches.
 
 `dragPath` points also take `pressure` and `tilt` (they need `pointer`), interpolated between points; `holdMs` and
 `releaseHoldMs` become holds at the first and last point. A device or runner that cannot honour the request is refused before
-anything is sent, naming the missing capability. `tilt`, `orientation` and `buttons` are Android only; `doubleTap` and a panel
+anything is sent, naming the missing capability. The iOS simulator supports pressure (default 1), `tilt` and `orientation`, including per-point pressure and tilt on `dragPath`; physical iOS, eraser and buttons are refused. `doubleTap` and a panel
 `display` are not supported with a stylus yet. Details and the unverified parts are in the
 [stylus design note](design-docs/mcp/stylus-pressure-hover-injection.md).
 
 ### hoverAt
 
-Hover enter, move and exit over `points` with no contact (Android only; the reasons iOS is refused are in the
-[stylus design note](design-docs/mcp/stylus-pressure-hover-injection.md)). It takes the `dragPath` point shape
+Hover over `points` with no contact on Android and the iOS simulator. Stylus hover enters at the first point, moves through the path and exits; simulator mouse hover moves the pointer and leaves it at the final point. It takes the `dragPath` point shape
 (`x`, `y`, per-point `durationMs`) plus an optional per-point `distance` (stylus only), and the same
 `coordinateSpace`, `display`, `snapshotId` and `layer`.
 
@@ -242,8 +241,10 @@ Hover enter, move and exit over `points` with no contact (Android only; the reas
 | `stylus` (default) | `ACTION_HOVER_*` with `TOOL_TYPE_STYLUS`, `SOURCE_STYLUS` and an `AXIS_DISTANCE` value    |
 | `mouse`            | `ACTION_HOVER_*` with `TOOL_TYPE_MOUSE` and `SOURCE_MOUSE`; no distance; desktop-style UI |
 
-It needs the `hover_input_v1` runner capability, or, for a `stylus` hover, an `adb shell` that already runs as
-root with a writable `/dev/uinput` (after `adb root` on an emulator or userdebug build). A device or runner without either, and iOS, are refused before
+On the iOS simulator, stylus hover supports per-point `distance` (0–1, default 0.5); mouse hover uses a mouse path. Physical iOS, tvOS and iOS display selection are refused before input.
+
+On Android it needs the `hover_input_v1` runner capability, or, for a `stylus` hover, an `adb shell` that already runs as
+root with a writable `/dev/uinput` (after `adb root` on an emulator or userdebug build). A device or runner without either is refused before
 anything is sent with the missing capability named, and a hover is never turned into a touch. CtrlProxy
 advertises the capability and injects the hover through its `UiAutomation` instrumentation (see the
 [stylus design note](design-docs/mcp/stylus-pressure-hover-injection.md#instrumentation-route-13097)); the semantics above

@@ -1,3 +1,4 @@
+import type { PointerOption } from "../../models/PointerOption";
 import type { PerformanceTracker } from "../PerformanceTracker";
 
 /**
@@ -5,6 +6,7 @@ import type { PerformanceTracker } from "../PerformanceTracker";
  * delegates so the dispatch hooks (`onDispatch`, `beforeSend`, `signal`) are named, not positional.
  */
 export interface SwipeRequest {
+  stylus?: Pick<PointerOption, "pressure" | "tilt" | "orientation">;
   x1: number;
   y1: number;
   x2: number;

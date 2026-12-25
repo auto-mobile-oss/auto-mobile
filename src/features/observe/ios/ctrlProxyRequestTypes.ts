@@ -34,6 +34,7 @@ export const IOS_KNOWN_REQUEST_TYPES = [
   "request_drag",
   "request_pinch",
   "request_path_gesture",
+  "request_hover_path",
 
   // Text input
   "request_set_text",

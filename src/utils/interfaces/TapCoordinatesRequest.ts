@@ -1,7 +1,9 @@
+import type { PointerOption } from "../../models/PointerOption";
 import type { PerformanceTracker } from "../PerformanceTracker";
 
 /** Coordinate tap input; platform defaults are applied by each delegate/facade. */
 export interface TapCoordinatesRequest {
+  stylus?: Pick<PointerOption, "pressure" | "tilt" | "orientation">;
   x: number;
   y: number;
   duration?: number;

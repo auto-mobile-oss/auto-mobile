@@ -35,6 +35,10 @@ final class ConnectedEventCapabilityTests: XCTestCase {
         XCTAssertTrue(device.contains(RequestType.setVoiceOverState.rawValue))
         XCTAssertTrue(simulator.contains(RequestType.setHingeAngle.rawValue))
         XCTAssertFalse(device.contains(RequestType.setHingeAngle.rawValue))
+        XCTAssertTrue(simulator.contains(RequestType.requestHoverPath.rawValue))
+        XCTAssertFalse(device.contains(RequestType.requestHoverPath.rawValue))
+        XCTAssertTrue(ConnectedEvent(id: 1, environment: .simulator).supportedFeatures.contains("simulator_stylus_v1"))
+        XCTAssertFalse(ConnectedEvent(id: 1, environment: .device).supportedFeatures.contains("simulator_stylus_v1"))
 
         // The button request remains supported in both environments: Home and
         // Back can succeed even when some button payloads cannot.

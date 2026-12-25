@@ -62,12 +62,12 @@ describe("tapAt stylus pointer (#13081)", () => {
     },
   );
 
-  test("iOS fails as Android-only and dispatches nothing", async () => {
+  test("physical iOS fails before input and dispatches nothing", async () => {
     const fake = createTapAt(IOS);
     const result = await fake.tapAt.execute(stylusTap());
 
     expect(result.success).toBe(false);
-    expect(result.error).toContain("Android-only");
+    expect(result.error).toContain("physical iOS");
     expect(fake.iosDispatches).toEqual([]);
   });
 

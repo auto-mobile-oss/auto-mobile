@@ -229,6 +229,29 @@
       }
     },
     {
+      "name": "request_hover_path",
+      "builder": "CtrlProxyGestures.requestHoverPath",
+      "wire": {
+        "type": "request_hover_path",
+        "requestId": "fixture-request-id",
+        "points": [
+          {
+            "x": 12.5,
+            "y": 24.25,
+            "distance": 0.5
+          },
+          {
+            "x": 40.75,
+            "y": 80.5,
+            "durationMs": 100,
+            "distance": 0.2
+          }
+        ],
+        "toolType": "stylus",
+        "frameContext": "frame-42"
+      }
+    },
+    {
       "name": "request_path_gesture",
       "builder": "CtrlProxyGestures.requestPathGesture",
       "wire": {

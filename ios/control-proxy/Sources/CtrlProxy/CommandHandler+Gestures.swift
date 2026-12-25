@@ -101,6 +101,29 @@ extension CommandHandler {
     {
         try requireFinite(request.x, field: "x")
         try requireFinite(request.y, field: "y")
+        if let stylus = request.stylus {
+            guard request.doubleTap != true else { throw CommandError.invalidParameter(
+                "stylus",
+                "doubleTap is unsupported"
+            ) }
+            let hold = request.duration ?? 40
+            guard hold >= 0, hold <= 20000 else { throw CommandError.invalidParameter(
+                "duration",
+                "must be 0 to 20000 ms"
+            ) }
+            let points = [
+                PathGesturePoint(x: request.x, y: request.y, offsetMs: 0),
+                PathGesturePoint(x: request.x, y: request.y, offsetMs: max(40, hold)),
+            ]
+            try await performContextCheckedGestureAsync(expected: request.frameContext) {
+                try await self.pointerInput.path(points: points, stylus: stylus)
+            }
+            return WebSocketResponse.success(
+                type: ResponseType.tapCoordinatesResult.rawValue,
+                requestId: request.requestId,
+                totalTimeMs: totalTimeMs(from: startTime)
+            )
+        }
         let duration = request.duration ?? 0
         let diagnostics: TapDiagnostics? = try await performContextCheckedGesture(expected: request.frameContext) {
             if request.doubleTap == true {
@@ -148,6 +171,31 @@ extension CommandHandler {
         try requireFinite(request.x2, field: "x2")
         try requireFinite(request.y2, field: "y2")
         let duration = request.duration ?? 300
+        if let stylus = request.stylus {
+            let points = [
+                PathGesturePoint(x: request.x1, y: request.y1, offsetMs: 0),
+                PathGesturePoint(x: request.x2, y: request.y2, offsetMs: duration),
+            ]
+            try await performContextCheckedGestureAsync(
+                expected: request.frameContext,
+                beforeOperation: checkDeadline
+            ) {
+                try checkDeadline()
+                try await self.pointerInput.path(points: points, stylus: stylus)
+            }
+            if let deadlineMs, monotonicNowMs() >= deadlineMs {
+                throw CommandError.deadlineExceeded(
+                    command: "request_swipe",
+                    deadlineMs: deadlineMs,
+                    gestureCompleted: true
+                )
+            }
+            return WebSocketResponse.success(
+                type: ResponseType.swipeResult.rawValue,
+                requestId: request.requestId,
+                totalTimeMs: totalTimeMs(from: startTime)
+            )
+        }
         let dispatch = swipeDispatchMode(lockScreen: request.lockScreen)
         let report = SwipeReportBox()
         try await performContextCheckedGesture(expected: request.frameContext, beforeOperation: checkDeadline) {
@@ -249,10 +297,31 @@ extension CommandHandler {
 
     func handlePathGesture(_ request: RequestPathGesture, startTime: Date) async throws -> WebSocketResponse {
         let points = try PathGesturePlan.validate(request.points)
-        try await performContextCheckedGesture(expected: request.frameContext) {
-            try self.gesturePerformer.path(points: points)
+        if let stylus = request.stylus {
+            try await performContextCheckedGestureAsync(expected: request.frameContext) {
+                try await self.pointerInput.path(points: points, stylus: stylus)
+            }
+        } else {
+            guard !points.contains(where: { $0.pressure != nil || $0.tilt != nil || $0.orientation != nil }) else {
+                throw CommandError.invalidParameter("stylus", "per-point stylus axes require stylus options")
+            }
+            try await performContextCheckedGesture(expected: request.frameContext) {
+                try self.gesturePerformer.path(points: points)
+            }
         }
 
+        return WebSocketResponse.success(
+            type: ResponseType.pathGestureResult.rawValue,
+            requestId: request.requestId,
+            totalTimeMs: totalTimeMs(from: startTime)
+        )
+    }
+
+    func handleHoverPath(_ request: RequestHoverPath, startTime: Date) async throws -> WebSocketResponse {
+        try HoverPathPlan.validate(request.points)
+        try await performContextCheckedGestureAsync(expected: request.frameContext) {
+            try await self.pointerInput.hover(request)
+        }
         return WebSocketResponse.success(
             type: ResponseType.pathGestureResult.rawValue,
             requestId: request.requestId,

@@ -1,3 +1,4 @@
+import { isIosSimulatorUdid } from "../../utils/ios-cmdline-tools/iosDeviceType";
 import type { AdbExecutor } from "../../utils/android-cmdline-tools/interfaces/AdbExecutor";
 import { readAndroidDeviceApiLevel } from "../../utils/android-cmdline-tools/readAndroidDeviceApiLevel";
 import type { TapAtResult } from "../../models";
@@ -30,11 +31,12 @@ export const STYLUS_INPUT_MIN_SDK = 31;
 
 const SDK_READ_TIMEOUT_MS = 5000;
 
-export type StylusGesture = "tap" | "longPress" | "doubleTap" | "swipe";
+export type StylusGesture = "tap" | "longPress" | "doubleTap" | "swipe" | "dragPath";
 
 export interface StylusRequest {
   pointer: PointerOption | undefined;
   platform: string;
+  deviceId?: string;
   gesture: StylusGesture;
   display?: string;
 }
@@ -55,6 +57,9 @@ export function stylusRefusal(request: StylusRequest): string | undefined {
   if (pointer.toolType !== "stylus" && pointer.toolType !== "eraser") {
     return `pointer.toolType "${String(pointer.toolType)}" is not supported; only "stylus" or "eraser" can be injected`;
   }
+  if (platform === "ios") {
+    return iosStylusRefusal(request);
+  }
   if (platform !== "android") {
     return `pointer.toolType "${pointer.toolType}" is Android-only; omit pointer on iOS`;
   }
@@ -63,6 +68,30 @@ export function stylusRefusal(request: StylusRequest): string | undefined {
   }
   if (display !== undefined) {
     return "stylus pointer does not support display selection yet; omit display";
+  }
+  return undefined;
+}
+
+function iosStylusRefusal({
+  pointer,
+  gesture,
+  display,
+  deviceId,
+}: StylusRequest): string | undefined {
+  if (pointer?.toolType === "eraser") {
+    return "iOS simulator stylus input does not support eraser; use stylus. No input was sent.";
+  }
+  if (pointer?.buttons !== undefined) {
+    return "iOS simulator stylus input does not support buttons; omit buttons. No input was sent.";
+  }
+  if (gesture === "doubleTap") {
+    return "stylus pointer does not support doubleTap yet; use tap or longPress";
+  }
+  if (display !== undefined) {
+    return "iOS simulator stylus input does not support display selection; omit display. No input was sent.";
+  }
+  if (!deviceId || !isIosSimulatorUdid(deviceId)) {
+    return "Stylus input requires an iOS simulator; physical iOS devices are unsupported. No input was sent.";
   }
   return undefined;
 }
@@ -97,7 +126,12 @@ export async function checkStylusPointer(
   signal?: AbortSignal,
 ): Promise<string | undefined> {
   const refusal = stylusRefusal(request);
-  if (refusal || !request.pointer || pointerNeedsInstrumentation(request.pointer)) {
+  if (
+    refusal ||
+    request.platform === "ios" ||
+    !request.pointer ||
+    pointerNeedsInstrumentation(request.pointer)
+  ) {
     // Rich pointer routes check device capabilities and root-shell availability themselves.
     return refusal;
   }
@@ -130,10 +164,15 @@ interface StylusTapRequest {
 }
 
 /** Static capability error for a `tapAt` request, or undefined to proceed (see {@link stylusRefusal}). */
-export function stylusTapRefusal(platform: string, options: StylusTapRequest): string | undefined {
+export function stylusTapRefusal(
+  platform: string,
+  options: StylusTapRequest,
+  deviceId?: string,
+): string | undefined {
   return stylusRefusal({
     pointer: options.pointer,
     platform,
+    deviceId,
     gesture: options.action ?? "tap",
     display: options.display,
   });
@@ -257,4 +296,18 @@ export function dispatchStylusSwipe(
     },
     options,
   );
+}
+
+/** Internal iOS wire axes; tool type and Android buttons never reach the simulator helper. */
+export function iosStylusOptions(
+  pointer: PointerOption | undefined,
+): Pick<PointerOption, "pressure" | "tilt" | "orientation"> | undefined {
+  if (!pointer) {
+    return undefined;
+  }
+  return {
+    ...(pointer.pressure === undefined ? {} : { pressure: pointer.pressure }),
+    ...(pointer.tilt === undefined ? {} : { tilt: pointer.tilt }),
+    ...(pointer.orientation === undefined ? {} : { orientation: pointer.orientation }),
+  };
 }

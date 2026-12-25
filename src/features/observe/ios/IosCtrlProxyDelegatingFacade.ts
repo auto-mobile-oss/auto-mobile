@@ -394,9 +394,10 @@ export abstract class IosCtrlProxyDelegatingFacade extends IosCtrlProxyDiagnosti
   async requestTapCoordinates(
     request: TapCoordinatesRequest,
   ): Promise<IOSDispatchResult<CtrlProxyTapResult>> {
-    const { x, y, duration, timeoutMs, perf, frameContext, signal, onDispatch } = request;
+    const { x, y, duration, timeoutMs, perf, frameContext, signal, onDispatch, stylus } = request;
 
     return this.gestures.requestTapCoordinates({
+      stylus,
       x,
       y,
       duration,
@@ -424,6 +425,12 @@ export abstract class IosCtrlProxyDelegatingFacade extends IosCtrlProxyDiagnosti
     ...args: Parameters<CtrlProxyGestures["requestDrag"]>
   ): ReturnType<CtrlProxyGestures["requestDrag"]> {
     return this.gestures.requestDrag(...args);
+  }
+
+  async requestHoverPath(
+    ...args: Parameters<CtrlProxyGestures["requestHoverPath"]>
+  ): ReturnType<CtrlProxyGestures["requestHoverPath"]> {
+    return this.gestures.requestHoverPath(...args);
   }
 
   async requestPathGesture(

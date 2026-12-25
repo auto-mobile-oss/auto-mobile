@@ -1,3 +1,4 @@
+import type { PointerOption } from "../../models/PointerOption";
 import type { TapCoordinatesRequest } from "../observe/shared/SharedGestureDelegate";
 import { errorMessage } from "../../utils/describeUnknownError";
 import { inputDurationArgument } from "./touchscreenInput";
@@ -144,6 +145,7 @@ export async function dispatchAndroidCoordinateTap(
 }
 
 export interface IosCoordinateTapOptions {
+  stylus?: Pick<PointerOption, "pressure" | "tilt" | "orientation">;
   failureLabel?: "tap" | "double tap";
   signal?: AbortSignal;
   /** Overrides the transport budget derived from the press duration (tapAny sizes its own). */
@@ -223,6 +225,7 @@ async function dispatchIosTap(
           x,
           y,
           duration: durationMs,
+          ...(options.stylus === undefined ? {} : { stylus: options.stylus }),
           timeoutMs,
           frameContext,
           signal,

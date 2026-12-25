@@ -1,3 +1,6 @@
+import { isIosSimulatorUdid } from "../../utils/ios-cmdline-tools/iosDeviceType";
+import { IOSCtrlProxyClient } from "../observe/ios";
+import { resolveGestureCtrlProxyTimeoutMs } from "./gestureTransportTimeout";
 import {
   ActionableError,
   type BootedDevice,
@@ -35,6 +38,7 @@ import { selectPointerRoute } from "./pointer/selectPointerRoute";
 
 export interface HoverAtDependencies extends DisplayFenceDependencies {
   timer?: Timer;
+  iosClient?: Pick<IOSCtrlProxyClient, "requestHoverPath">;
   /** Routes in preference order; the default list injects hover through the CtrlProxy instrumentation. */
   pointerInjectors?: readonly PointerInjector[];
   /** The device facts the routes decide on; the default reads the API level and the runner flags. */
@@ -61,11 +65,11 @@ interface HoverDriveCall extends ActionCall {
 }
 
 /**
- * Hover enter, move and exit over a path with a stylus or a mouse, no contact (Android). It is gated on
- * `hover_input_v1`: iOS and any runner that does not advertise it are refused before anything is sent,
- * and a hover is never turned into a touch.
+ * Hover with a stylus or mouse, without contact. Android selects an advertised input route;
+ * the iOS simulator sends a single runner-owned path. Physical iOS and tvOS are refused.
  */
 export class HoverAt extends BaseVisualChange {
+  private readonly iosClientOverride?: Pick<IOSCtrlProxyClient, "requestHoverPath">;
   private readonly injectors: readonly PointerInjector[];
   private readonly readEnvironment: (signal?: AbortSignal) => Promise<PointerEnvironment>;
   private readonly lastRenderedObservation?: RenderedObservationReader;
@@ -81,6 +85,7 @@ export class HoverAt extends BaseVisualChange {
       timer: dependencies.timer,
       displayFence: dependencies,
     });
+    this.iosClientOverride = dependencies.iosClient;
     this.injectors =
       dependencies.pointerInjectors ??
       defaultPointerRoutes({
@@ -101,9 +106,22 @@ export class HoverAt extends BaseVisualChange {
     call: ActionCall & { progress?: ProgressCallback } = {},
   ): Promise<HoverAtResult> {
     const { signal, progress } = call;
+    if (this.device.platform === "ios") {
+      if (!isIosSimulatorUdid(this.device.deviceId)) {
+        return failure(
+          "hoverAt requires an iOS simulator; physical iOS devices are unsupported. No input was sent.",
+        );
+      }
+      if (options.display !== undefined) {
+        return failure(
+          "hoverAt on the iOS simulator does not support display selection; omit display. No input was sent.",
+        );
+      }
+      return this.executeIos(options, call);
+    }
     if (this.device.platform !== "android") {
       return failure(
-        "hoverAt is Android only: iOS has no public hover injection (a pointer hover needs a trackpad or Pencil). No input was sent.",
+        "hoverAt supports Android and the iOS simulator only; tvOS is unsupported. No input was sent.",
       );
     }
     throwIfAborted(signal);
@@ -153,6 +171,27 @@ export class HoverAt extends BaseVisualChange {
     }
   }
 
+  private async executeIos(
+    options: HoverAtOptions,
+    call: ActionCall & { progress?: ProgressCallback },
+  ): Promise<HoverAtResult> {
+    throwIfAborted(call.signal);
+    const perf = createGlobalPerformanceTracker();
+    perf.serial("hoverAt");
+    try {
+      return await this.observedInteraction(
+        (observation, fence) =>
+          this.drive(undefined, options, observation, {
+            ...call,
+            assertCurrent: fence && (() => fence.assertCurrent()),
+          }),
+        { changeExpected: false, progress: call.progress, perf, signal: call.signal },
+      );
+    } finally {
+      perf.end();
+    }
+  }
+
   /** Every requested point as a native in-bounds point, or the first failure. */
   private resolvePoints(
     options: HoverAtOptions,
@@ -181,7 +220,7 @@ export class HoverAt extends BaseVisualChange {
 
   /** The hover's planned event time, after refusing one that cannot finish within the deadline. */
   private assertFitsBudget(
-    injector: PointerInjector,
+    injector: PointerInjector | undefined,
     points: HoverPoint[],
     call: HoverDriveCall,
   ): number {
@@ -192,27 +231,24 @@ export class HoverAt extends BaseVisualChange {
     assertDragPathFitsRequestBudget(
       plannedDurationMs,
       call.deadlineMs === undefined ? undefined : call.deadlineMs - this.timer.now(),
-      injector.route === "uinput" ? UINPUT_FIXED_OVERHEAD_MS : 0,
+      injector?.route === "uinput" ? UINPUT_FIXED_OVERHEAD_MS : 0,
     );
     return plannedDurationMs;
   }
 
-  private async drive(
-    injector: PointerInjector,
+  private preparePoints(
     options: HoverAtOptions,
     observation: ObserveResult,
-    call: HoverDriveCall,
-  ): Promise<HoverAtResult> {
-    const { displayId, assertCurrent } = call;
+  ): { points: HoverPoint[] } | { error: string } {
     const stale = options.snapshotId
       ? this.snapshotReferences.staleReason(options.snapshotId, this.device.deviceId, observation)
       : undefined;
     if (stale) {
-      return failure(stale);
+      return { error: stale };
     }
     const resolved = this.resolvePoints(options, observation);
     if ("error" in resolved) {
-      return failure(resolved.error);
+      return resolved;
     }
     const { points } = resolved;
     const layerRefusal = layerGestureRefusal(
@@ -222,18 +258,65 @@ export class HoverAt extends BaseVisualChange {
       "hover",
     );
     if (layerRefusal) {
-      return failure(layerRefusal);
+      return { error: layerRefusal };
     }
+    return { points };
+  }
+
+  private async driveIosPoints(
+    options: HoverAtOptions,
+    points: HoverPoint[],
+    {
+      observation,
+      call,
+      plannedDurationMs,
+    }: { observation: ObserveResult; call: HoverDriveCall; plannedDurationMs: number },
+  ): Promise<HoverAtResult> {
+    const client = this.iosClientOverride ?? IOSCtrlProxyClient.getInstance(this.device);
+    const result = await client.requestHoverPath(
+      points.map((p) =>
+        options.toolType === "mouse" ? { x: p.x, y: p.y, durationMs: p.durationMs } : p,
+      ),
+      options.toolType ?? "stylus",
+      resolveGestureCtrlProxyTimeoutMs(plannedDurationMs),
+      { signal: call.signal, frameContext: observation.viewHierarchy?.frameContext },
+    );
+    if (!result.success) {
+      const advice =
+        result.dispatched && !result.acknowledged
+          ? ". The hover may have partially run; observe before retrying."
+          : "";
+      return failure(`hoverAt failed: ${result.error ?? "unknown error"}${advice}`);
+    }
+    return {
+      success: true,
+      points: points.map(({ x, y }) => ({ x, y })),
+      plannedDurationMs,
+      route: "ios-simulator",
+    };
+  }
+
+  private async drive(
+    injector: PointerInjector | undefined,
+    options: HoverAtOptions,
+    observation: ObserveResult,
+    call: HoverDriveCall,
+  ): Promise<HoverAtResult> {
+    const { displayId, assertCurrent } = call;
+    const prepared = this.preparePoints(options, observation);
+    if ("error" in prepared) {
+      return failure(prepared.error);
+    }
+    const { points } = prepared;
     const plannedDurationMs = this.assertFitsBudget(injector, points, call);
     throwIfAborted(call.signal);
     assertCurrent?.();
+    if (!injector) {
+      return this.driveIosPoints(options, points, { observation, call, plannedDurationMs });
+    }
     try {
       await injector.inject(
-        {
-          features: { toolType: options.toolType ?? "stylus", hover: true },
-          points,
-          displayId,
-        },
+        { features: { toolType: options.toolType ?? "stylus", hover: true }, points, displayId },
         call.signal,
       );
     } catch (error) {

@@ -202,8 +202,22 @@ export interface IosCtrlProxy extends Omit<CtrlProxyClient, "requestPinch"> {
 
   requestDrag(request: DragRequest): Promise<CtrlProxyDragResult>;
 
+  requestHoverPath(
+    points: ReadonlyArray<{ x: number; y: number; durationMs?: number; distance?: number }>,
+    toolType: "stylus" | "mouse",
+    timeoutMs?: number,
+    options?: IosFrameDispatchOptions,
+  ): Promise<IOSDispatchResult<GestureTimingResult>>;
+
   requestPathGesture(
-    points: ReadonlyArray<{ x: number; y: number; offsetMs: number }>,
+    points: ReadonlyArray<{
+      x: number;
+      y: number;
+      offsetMs: number;
+      pressure?: number;
+      tilt?: number;
+      orientation?: number;
+    }>,
     timeoutMs?: number,
     options?: IosFrameDispatchOptions,
   ): Promise<IOSDispatchResult<GestureTimingResult>>;

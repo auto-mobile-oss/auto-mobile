@@ -155,7 +155,7 @@ describe("HoverAt routing and refusal", () => {
     ).toBe(true);
   });
 
-  test("iOS is refused before the environment is even read", async () => {
+  test("physical iOS is refused before the environment is even read", async () => {
     let read = false;
     const hover = new HoverAt(ios, new FakeAdbExecutor(), {
       readPointerEnvironment: async () => {
@@ -165,7 +165,7 @@ describe("HoverAt routing and refusal", () => {
     });
     const result = await hover.execute({ points: [{ x: 1, y: 1 }] });
     expect(result.success).toBe(false);
-    expect(result.error).toContain("Android only");
+    expect(result.error).toContain("physical iOS");
     expect(read).toBe(false);
   });
 

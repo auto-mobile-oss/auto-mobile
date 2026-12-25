@@ -1433,6 +1433,14 @@ export class FakeIOSCtrlProxy implements IosCtrlProxy {
     return this.pathGestureHistory;
   }
 
+  async requestHoverPath(
+    ..._args: Parameters<IosCtrlProxy["requestHoverPath"]>
+  ): Promise<IOSDispatchResult<CtrlProxySwipeResult>> {
+    await this.applyDelay("hoverPath");
+    this.checkFailure("hoverPath");
+    return { success: true, totalTimeMs: 0, dispatched: true, acknowledged: true };
+  }
+
   async requestPathGesture(
     points: ReadonlyArray<{ x: number; y: number; offsetMs: number }>,
     _timeoutMs?: number,

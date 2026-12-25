@@ -1,3 +1,4 @@
+import type { PointerOption } from "../../models/PointerOption";
 import { capLookForTravel } from "./swipeon/lookForScroll";
 import { iosSwipeDurationReport } from "./swipeon/swipeDurationReport";
 import { DefaultElementGeometry } from "../utility/ElementGeometry";
@@ -29,6 +30,7 @@ import { defaultTimer, type Timer } from "../../utils/SystemTimer";
 import type { ActionCall } from "./ActionCall";
 
 export interface FencedGestureOptions extends GestureOptions {
+  stylus?: Pick<PointerOption, "pressure" | "tilt" | "orientation">;
   /** Internal opt-in for the iOS lock-screen synthesized swipe. */
   lockScreen?: boolean;
   /** The caller passed durationMs (not a speed preset), so routes that cannot honour it must say so. */
@@ -394,6 +396,7 @@ export class ExecuteGesture extends BaseVisualChange {
           timeoutMs: Math.min(5_000, options.timeoutMs ?? 5_000),
           perf,
           contextOptions: options.lockScreen === true ? { lockScreen: true } : undefined,
+          ...(options.stylus === undefined ? {} : { stylus: options.stylus }),
           signal,
           onDispatch: () => {
             dispatched = true;

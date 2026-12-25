@@ -48,9 +48,12 @@ async function callAndResolve<T>(
   action: () => Promise<T>,
   result: unknown = { success: true, totalTimeMs: 1 },
 ): Promise<{ sentMsg: Record<string, unknown>; result: T }> {
+  const before = sent.length;
   const promise = action();
-  await Promise.resolve();
-  await Promise.resolve();
+  for (let tick = 0; tick < 20 && sent.length === before; tick++) {
+    await Promise.resolve();
+  }
+  expect(sent.length).toBe(before + 1);
 
   const sentMsg = JSON.parse(sent[sent.length - 1]);
   requestManager.resolve(sentMsg.requestId as string, result);
@@ -136,5 +139,89 @@ describe("iOS CtrlProxyGestures", () => {
         expect(result.error).toContain("too old for dragPath");
       },
     );
+  });
+});
+
+describe("iOS simulator pointer wire requests", () => {
+  const stylus = { pressure: 0.4, tilt: 0.3, orientation: -1.2 };
+  it("carries tap stylus options without changing fractional coordinates", async () => {
+    const { context, sent, requestManager } = createFakeContext();
+    const { sentMsg } = await callAndResolve(sent, requestManager, () =>
+      new CtrlProxyGestures(context).requestTapCoordinates({ x: 1.25, y: 2.5, stylus }),
+    );
+    expect(sentMsg.stylus).toEqual(stylus);
+    expect(sentMsg.x).toBe(1.25);
+  });
+  it("carries swipe stylus options", async () => {
+    const { context, sent, requestManager } = createFakeContext();
+    const { sentMsg } = await callAndResolve(sent, requestManager, () =>
+      new CtrlProxyGestures(context).requestSwipe({ x1: 1, y1: 2, x2: 3, y2: 4, stylus }),
+    );
+    expect(sentMsg.stylus).toEqual(stylus);
+  });
+  it("carries path axes at every authored point", async () => {
+    const { context, sent, requestManager } = createFakeContext();
+    const points = [
+      { x: 1, y: 2, offsetMs: 0, pressure: 0.1 },
+      { x: 3, y: 4, offsetMs: 32, pressure: 0.8, tilt: 0.6 },
+    ];
+    const { sentMsg } = await callAndResolve(sent, requestManager, () =>
+      new CtrlProxyGestures(context).requestPathGesture(points, 5000, { stylus }),
+    );
+    expect(sentMsg.stylus).toEqual(stylus);
+    expect(sentMsg.points).toEqual(points);
+  });
+  it.each(["stylus", "mouse"] as const)("sends a %s hover path", async (toolType) => {
+    const { context, sent, requestManager } = createFakeContext();
+    const points = [{ x: 1.25, y: 2.5, durationMs: 16, distance: 0.5 }];
+    const { sentMsg } = await callAndResolve(sent, requestManager, () =>
+      new CtrlProxyGestures(context).requestHoverPath(points, toolType),
+    );
+    expect(sentMsg.type).toBe("request_hover_path");
+    expect(sentMsg.points).toEqual(points);
+    expect(sentMsg.toolType).toBe(toolType);
+  });
+});
+
+describe("iOS stylus version skew refusal", () => {
+  it.each([{ features: null }, { features: [] }, { features: ["path_gesture_v1"] }])(
+    "never sends a tap or swipe to a runner without simulator stylus support (%p)",
+    async ({ features }) => {
+      const { context, sent } = createFakeContext();
+      const gestures = new CtrlProxyGestures(context, undefined, async () =>
+        features ? [...features] : null,
+      );
+      const tap = await gestures.requestTapCoordinates({ x: 1, y: 2, stylus: {} });
+      const swipe = await gestures.requestSwipe({ x1: 1, y1: 2, x2: 3, y2: 4, stylus: {} });
+      expect(tap.success).toBe(false);
+      expect(tap.error).toContain("simulator_stylus_v1");
+      expect(swipe.success).toBe(false);
+      expect(sent).toEqual([]);
+    },
+  );
+  it("sends stylus input when the connected simulator advertises its feature", async () => {
+    const { context, sent, requestManager } = createFakeContext();
+    const gestures = new CtrlProxyGestures(context, undefined, async () => ["simulator_stylus_v1"]);
+    const { sentMsg, result } = await callAndResolve(sent, requestManager, () =>
+      gestures.requestTapCoordinates({ x: 1, y: 2, stylus: {} }),
+    );
+    expect(sentMsg.stylus).toEqual({});
+    expect(result.success).toBe(true);
+  });
+
+  it("never sends a stylus path to an older path-capable runner", async () => {
+    const { context, sent } = createFakeContext();
+    const gestures = new CtrlProxyGestures(context, undefined, async () => ["path_gesture_v1"]);
+    const result = await gestures.requestPathGesture(
+      [
+        { x: 1, y: 2, offsetMs: 0 },
+        { x: 3, y: 4, offsetMs: 16 },
+      ],
+      5000,
+      { stylus: {} },
+    );
+    expect(result.success).toBe(false);
+    expect(result.error).toContain("simulator_stylus_v1");
+    expect(sent).toEqual([]);
   });
 });

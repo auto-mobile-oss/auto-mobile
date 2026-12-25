@@ -65,6 +65,7 @@ import {
   dispatchStylusTap,
   refusedTap,
   stylusTapRefusal,
+  iosStylusOptions,
 } from "./stylusPointer";
 import { LONG_PRESS_DEFAULT_MS } from "./tapAtGesture";
 import {
@@ -314,7 +315,7 @@ export class TapAtCoordinate extends BaseVisualChange {
       signalArg,
       planContextArg,
     );
-    const error = stylusTapRefusal(this.device.platform, options);
+    const error = stylusTapRefusal(this.device.platform, options, this.device.deviceId);
     if (error) {
       return refusedTap(error, inputPoint(options), options.action);
     }
@@ -599,6 +600,7 @@ export class TapAtCoordinate extends BaseVisualChange {
       durationMs: tapDurationMs(options, "ios"),
       frameContext,
       options: {
+        stylus: iosStylusOptions(options.pointer),
         signal,
       },
     });

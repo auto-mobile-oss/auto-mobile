@@ -41,6 +41,25 @@ export class CtrlProxyGestures extends SharedGestureDelegate {
     });
   }
 
+  /** Older runners ignore additive axes and would deliver a finger. Gate after the handshake. */
+  private stylusContext(stylus: boolean): DelegateContext {
+    if (!stylus || !this.getDoubleTapFeatures) {
+      return this.context;
+    }
+    return {
+      ...this.context,
+      ensureConnected: async (perf) => {
+        const connected = await this.context.ensureConnected(perf);
+        if (connected && !(await this.getDoubleTapFeatures?.())?.includes("simulator_stylus_v1")) {
+          throw new Error(
+            "iOS CtrlProxy runner lacks simulator_stylus_v1; rebuild and redeploy the simulator runner before using stylus input. No input was sent.",
+          );
+        }
+        return connected;
+      },
+    };
+  }
+
   /** Read the daemon's exported logger at request construction, with no signature changes. */
   protected override tapDiagnosticParams(): TapDiagnosticParameters {
     if (logger.getLogLevel() !== LogLevel.DEBUG) {
@@ -64,7 +83,7 @@ export class CtrlProxyGestures extends SharedGestureDelegate {
   protected override sendSwipeCommand(
     options: SendCommandOptions<GestureTimingResult>,
   ): Promise<IOSDispatchResult<GestureTimingResult>> {
-    return sendIOSPressCommand(this.context, options);
+    return sendIOSPressCommand(this.stylusContext(options.params?.stylus !== undefined), options);
   }
 
   /**
@@ -80,6 +99,7 @@ export class CtrlProxyGestures extends SharedGestureDelegate {
     const {
       x,
       y,
+      stylus,
       duration = 0,
       timeoutMs = DEFAULT_GESTURE_REQUEST_TIMEOUT_MS,
       perf,
@@ -89,11 +109,12 @@ export class CtrlProxyGestures extends SharedGestureDelegate {
     } = request;
 
     return sendIOSPressCommand(
-      this.context,
+      this.stylusContext(request.stylus !== undefined),
       this.tapCommandOptions({
         x,
         y,
         duration,
+        stylus,
         timeoutMs,
         perf,
         frameContext,
@@ -175,9 +196,16 @@ export class CtrlProxyGestures extends SharedGestureDelegate {
    * `dispatched` and not `acknowledged`: the stroke may already have run.
    */
   async requestPathGesture(
-    points: ReadonlyArray<{ x: number; y: number; offsetMs: number }>,
+    points: ReadonlyArray<{
+      x: number;
+      y: number;
+      offsetMs: number;
+      pressure?: number;
+      tilt?: number;
+      orientation?: number;
+    }>,
     timeoutMs: number = DEFAULT_GESTURE_REQUEST_TIMEOUT_MS,
-    { frameContext, signal, onDispatch }: IosFrameDispatchOptions = {},
+    { frameContext, signal, onDispatch, stylus }: IosFrameDispatchOptions = {},
   ): Promise<IOSDispatchResult<GestureTimingResult>> {
     const features = await this.getDoubleTapFeatures?.(signal);
     if (features && !features.includes("path_gesture_v1")) {
@@ -190,19 +218,39 @@ export class CtrlProxyGestures extends SharedGestureDelegate {
         acknowledged: false,
       };
     }
-    return sendIOSPressCommand(this.context, {
+    return sendIOSPressCommand(this.stylusContext(stylus !== undefined), {
       idPrefix: "path_gesture",
       responseType: "path_gesture_result",
       messageType: "request_path_gesture",
       params: {
-        points: points.map(({ x, y, offsetMs }) => ({ x, y, offsetMs: Math.round(offsetMs) })),
+        points: points.map((point) => ({ ...point, offsetMs: Math.round(point.offsetMs) })),
         frameContext,
+        ...(stylus === undefined ? {} : { stylus }),
       },
       timeoutMs,
       abortSignal: signal,
       onDispatch,
       notConnectedMessage: "Not connected to CtrlProxy",
       errorLabel: "Path gesture",
+    });
+  }
+
+  async requestHoverPath(
+    points: ReadonlyArray<{ x: number; y: number; durationMs?: number; distance?: number }>,
+    toolType: "stylus" | "mouse",
+    timeoutMs: number = DEFAULT_GESTURE_REQUEST_TIMEOUT_MS,
+    { frameContext, signal, onDispatch }: IosFrameDispatchOptions = {},
+  ): Promise<IOSDispatchResult<GestureTimingResult>> {
+    return sendIOSPressCommand(this.context, {
+      idPrefix: "hover_path",
+      responseType: "path_gesture_result",
+      messageType: "request_hover_path",
+      params: { points, toolType, frameContext },
+      timeoutMs,
+      abortSignal: signal,
+      onDispatch,
+      notConnectedMessage: "Not connected to CtrlProxy",
+      errorLabel: "Hover path",
     });
   }
 

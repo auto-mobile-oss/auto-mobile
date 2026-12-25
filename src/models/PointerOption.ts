@@ -3,6 +3,8 @@ export type StylusButton = "primary" | "secondary";
 
 /**
  * Input pointer for a coordinate gesture. Omitted means the default finger touch.
+ * The iOS simulator supports stylus pressure, tilt and orientation through its runner;
+ * eraser, buttons, doubleTap, display selection and physical iOS devices are refused.
  *
  * Plain `stylus` at full pressure goes through `adb shell input stylus`, which hard-codes pressure to
  * 1.0 (#13081). Any other pressure, a tilt or orientation, or a barrel button needs instrumentation
@@ -14,9 +16,9 @@ export interface PointerOption {
   toolType: "stylus" | "eraser";
   /** 0–1. Anything but 1 needs instrumentation or root-only uinput. */
   pressure?: number;
-  /** Radians from the surface normal (`AXIS_TILT`), 0 to PI/2. Android only. */
+  /** Radians from the surface normal, 0 to PI/2 (Android and iOS simulator). */
   tilt?: number;
-  /** Radians (`AXIS_ORIENTATION`), -PI to PI. Android only. */
+  /** Radians, -PI to PI (Android and iOS simulator). */
   orientation?: number;
   /** Barrel buttons held for the whole gesture. Android only. */
   buttons?: StylusButton[];
