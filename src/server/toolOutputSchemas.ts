@@ -1564,11 +1564,22 @@ const networkConditionValuesOutputSchema = z
   })
   .passthrough();
 
-/** One leased per-app offline rule on an iOS Simulator (#10264). */
+/** One leased per-app offline or shaped rule on an iOS Simulator (#10264, #10265). */
 const iosAppNetworkRuleOutputSchema = z
   .object({
     appId: z.string(),
-    profile: z.literal("offline"),
+    condition: z.enum(["offline", "shaped"]),
+    profile: z.literal("offline").optional(),
+    shaping: z
+      .object({
+        outboundDelayMs: z.number(),
+        inboundDelayMs: z.number(),
+        outboundBytesPerSecond: z.number().optional(),
+        inboundBytesPerSecond: z.number().optional(),
+        applied: z.array(z.string()),
+        unapplied: z.array(z.string()),
+      })
+      .optional(),
     revision: z.number(),
     ownerGeneration: z.number(),
     owner: z.string().optional(),

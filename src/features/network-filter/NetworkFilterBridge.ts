@@ -874,8 +874,9 @@ export function networkFilterNextStep(state: NetworkFilterState): string {
       );
     case "ready":
       return (
-        "The network filter is ready. Pass networkCondition.appId with profile `offline` or `none` " +
-        "to take one app on this simulator offline or restore it, within a session."
+        "The network filter is ready. Pass networkCondition.appId with profile `offline`, a degraded " +
+        "profile (`veryBad`, `2g`, `3g`, `4g`) or explicit delayMs/downloadKbps/uploadKbps values, " +
+        "or `none`, to take one app on this simulator offline, shape it or restore it, within a session."
       );
   }
 }

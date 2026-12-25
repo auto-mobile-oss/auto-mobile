@@ -2804,10 +2804,20 @@ also include `displays` and `unsupported` field names. Field results report
 `supported` and optional verification, capability, method, values, warning, or
 error metadata. Clock writes can report `outcome` as `changed`, `unchanged`, or
 `restored`; degraded network writes report capability `partial`. On an iOS
-Simulator, `networkCondition` is per-app only: `offline` or `none` with `appId`,
-within a session, through the opt-in network filter. It reports `scope: "app"`,
-the acknowledged `rule` (revision, owner generation, lease), `coverage: "partial"`
-and `limitations`; reads list the provider's active `rules` for that simulator.
+Simulator, `networkCondition` is per-app only: `offline`, `none`, or a degraded
+profile (`veryBad`, `2g`, `3g`, `4g`, or explicit `delayMs`/`downloadKbps`/`uploadKbps`)
+with `appId`, within a session, through the opt-in network filter. Shaping only
+affects the app's new connections: `delayMs` is added to the round trip (half each
+way, once per burst), and `downloadKbps`/`uploadKbps` are kilobits per second (1000
+bits) shared by the whole app per direction. Packet loss is not emulated; a
+loss-only request is refused and loss inside a profile is reported as unapplied.
+Shaping needs the network filter at contract version 4
+(`auto-mobile --ios-network-filter install --upgrade`); `offline` and `none` keep
+working with version 3. It reports `scope: "app"`, the acknowledged `rule`
+(`condition`, revision, owner generation, lease, and for shaped rules the
+provider's accepted `shaping` effects), `coverage: "partial"` and `limitations`;
+the provider acknowledges the rule and AutoMobile does not verify traffic. Reads
+list the provider's active `rules` for that simulator.
 Setter TTL
 rejection and biometric capture failures also return structured failure payloads
 without MCP `isError`.

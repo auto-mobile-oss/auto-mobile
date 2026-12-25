@@ -28,7 +28,7 @@ import {
   MAX_NETWORK_CONDITION_TTL_SECONDS,
   networkConditionInputDegrades,
   networkConditionInputError,
-  classifyNetworkConditionRequest,
+  iosAppNetworkConditionAction,
   type BiometricEnrollment,
   type DeviceStateResult,
   type SetDeviceStateInput,
@@ -255,8 +255,8 @@ const NETWORK_CONDITION_TTL_UNENFORCEABLE_ERROR =
  * shared by the restore-slot registration and the TTL-enforceability check:
  * - `true`: a degrade on an Android emulator registers a device-wide restore
  *   slot (issue #6012).
- * - an iOS plan: `offline` or a reset for an explicitly named app on an iOS
- *   Simulator (#10264). The plan carries the immutable target (simulator UDID
+ * - an iOS plan: `offline`, a latency/bandwidth profile or a reset for an
+ *   explicitly named app on an iOS Simulator (#10264, #10265). The plan carries the immutable target (simulator UDID
  *   and bundle id); the session adds owner generation and rule revision.
  * - `false`: nothing to own (Android resets, unsupported targets and profiles,
  *   which the setter refuses).
@@ -286,14 +286,12 @@ function iosAppNetworkRulePlan(
   if (!input.appId || !isIosSimulatorDevice(device)) {
     return false;
   }
-  const kind = classifyNetworkConditionRequest(input);
+  const action = iosAppNetworkConditionAction(input);
   const target = { udid: device.deviceId, bundleId: input.appId };
-  if (kind === "reset") {
+  if (action === "reset") {
     return { platform: "ios", action: "reset", target };
   }
-  return kind === "degrade" && input.profile === "offline"
-    ? { platform: "ios", action: "apply", target }
-    : false;
+  return action === "refuse" ? false : { platform: "ios", action: "apply", target };
 }
 
 /**
@@ -321,7 +319,8 @@ const networkConditionInputSchema = z
         "Device-wide network profile. Documented values: none=unshaped, offline=no data, " +
           "veryBad≈GSM (550ms/14kbps), 2g≈EDGE (400ms/237kbps), 3g≈UMTS (200ms/1920kbps), " +
           "4g≈LTE. Degraded profiles are best-effort cellular shaping, reported `partial`, on " +
-          "Android emulators. iOS Simulator accepts only offline and none, for one app named by appId.",
+          "Android emulators. On iOS Simulator, one app named by appId: offline, none, or a degraded " +
+          "profile shaped by the network filter (latency and bandwidth; packet loss is not emulated).",
       ),
     appId: z
       .string()
@@ -331,18 +330,33 @@ const networkConditionInputSchema = z
       .optional()
       .describe(
         "iOS Simulator only, and required there: bundle id of the one app to take offline " +
-          "(profile=offline) or restore (profile=none). Its new connections are refused through " +
+          "(profile=offline), degrade (veryBad/2g/3g/4g or delayMs/downloadKbps/uploadKbps) or " +
+          "restore (profile=none). Only its new connections are refused or shaped through " +
           "AutoMobile's network filter; open connections continue. Needs a session.",
       ),
     cancel: z.boolean().optional().describe("Reset to normal connectivity (same as profile=none)."),
     reset: z.boolean().optional().describe("Alias of cancel."),
-    delayMs: z.number().min(0).optional().describe("Override added latency in milliseconds."),
+    delayMs: z
+      .number()
+      .min(0)
+      .optional()
+      .describe(
+        "Override added latency in milliseconds (iOS Simulator: added to the round trip, 0-4000).",
+      ),
     downloadKbps: z
       .number()
       .min(0)
       .optional()
-      .describe("Override download cap in kbps (0=unlimited)."),
-    uploadKbps: z.number().min(0).optional().describe("Override upload cap in kbps (0=unlimited)."),
+      .describe(
+        "Override download cap in kbps (0=unlimited; iOS Simulator: 8-1000000, 1000 bits per kilobit).",
+      ),
+    uploadKbps: z
+      .number()
+      .min(0)
+      .optional()
+      .describe(
+        "Override upload cap in kbps (0=unlimited; iOS Simulator: 8-1000000, 1000 bits per kilobit).",
+      ),
     packetLossPercent: z
       .number()
       .min(0)
@@ -486,8 +500,8 @@ export const setDeviceStateSchema = withJsonSchemaOverride(
         networkCondition: networkConditionInputSchema
           .optional()
           .describe(
-            "Network condition to apply: device-wide on an Android emulator, or offline/none for " +
-              "one app (appId) on an iOS Simulator.",
+            "Network condition to apply: device-wide on an Android emulator, or offline, none or a " +
+              "latency/bandwidth profile for one app (appId) on an iOS Simulator.",
           ),
         clock: deviceClockInputSchema
           .optional()
@@ -1087,7 +1101,7 @@ export function registerUtilityTools(
 
   ToolRegistry.registerDeviceAware(
     "getDeviceState",
-    "Read device-level state including clock (Android epoch-second instant and automaticTime, readable without root; unsupported on iOS), Do Not Disturb, the connectivity toggles (airplaneMode, wifiEnabled, bluetoothEnabled, locationEnabled), iOS Simulator biometric enrollment, and network condition (device-wide on Android; on an iOS Simulator the per-app offline rules the network filter enforces, with revision and lease). Use it as the idempotency oracle before flipping a toggle — a bare call returns doNotDisturb + connectivity, so you can check whether Airplane mode is already on instead of inferring it from the status bar. Each connectivity field is true/false, or omitted when the device could not answer (the key is absent on this API level, or the value did not parse) — omitted never means off. Android only: iOS reports connectivity unsupported, because Airplane mode / Wi-Fi / Bluetooth / Location have no simctl or devicectl read verb and a simulator shares the host's network stack." +
+    "Read device-level state including clock (Android epoch-second instant and automaticTime, readable without root; unsupported on iOS), Do Not Disturb, the connectivity toggles (airplaneMode, wifiEnabled, bluetoothEnabled, locationEnabled), iOS Simulator biometric enrollment, and network condition (device-wide on Android; on an iOS Simulator the per-app offline and latency/bandwidth rules the network filter enforces, with revision, lease and the shaping effects the provider accepted). Use it as the idempotency oracle before flipping a toggle — a bare call returns doNotDisturb + connectivity, so you can check whether Airplane mode is already on instead of inferring it from the status bar. Each connectivity field is true/false, or omitted when the device could not answer (the key is absent on this API level, or the value did not parse) — omitted never means off. Android only: iOS reports connectivity unsupported, because Airplane mode / Wi-Fi / Bluetooth / Location have no simctl or devicectl read verb and a simulator shares the host's network stack." +
       " Clock control supports only rootable Android emulators; Play Store images, physical devices and iOS return unsupported. Set accepts ISO-8601 instants within 2000-01-01T00:00:00Z .. 2100-01-01T00:00:00Z (inclusive); cumulative advance must stay in that window. Commands have second-level precision; advance requires integer byMs >= 1000 (maximum 315360000000), uses device read-back time, and verifies movement with a 2000ms tolerance; set within tolerance reports outcome=unchanged. On session release/rebind/teardown/reset, AutoMobile explicitly restores HOST-derived real time plus the original auto_time, even if it was 1, and verifies both. Failed restore is retried and quarantines the device until success or removal. Clock control restarts adbd on the emulator; connections such as port forwards may be re-established. Restore unroots adbd if AutoMobile rooted it (bounded, best-effort). Hierarchy/observe caches and freshness baselines are invalidated on every clock change. The restore slot is in memory only: daemon restart loses it; reset is recovery to HOST time plus auto_time=1 on a rootable emulator. Without a slot, unsupported targets report unsupported/nothing to reset without clock mutations; with a slot, refused root reports failure and retains pending restoration. Sessionless callers must reset explicitly. Session-bound and sessionless clock writes share one device queue and original ownership baseline; session release restores the device while sessionless ownership persists until reset or removal. Removal cancels clock work for that device incarnation. Changing the clock affects TLS/certificate validation, token expiry, and freshness checks.",
     getDeviceStateSchema,
     createGetDeviceStateHandler(options.networkFilterBridge),
@@ -1101,7 +1115,7 @@ export function registerUtilityTools(
 
   ToolRegistry.registerDeviceAware(
     "setDeviceState",
-    "Set device state such as Do Not Disturb, Android connectivity toggles (airplaneMode, wifiEnabled, bluetoothEnabled, locationEnabled), static location or background route playback on an Android emulator or iOS Simulator, iOS Simulator biometric enrollment, and device-wide network condition. A static fix, replacement route, or stop cancels the active route. The location result may include previousRoute with endedReason and lastError; stop also reports whether a route was active. On release or rebind of a session that set a location, iOS Simulator clears it with `simctl location clear`; failed clears are retried and quarantine the device until success or removal. Android emulator fixes persist after the session because the emulator console has no unset command; reset the fix explicitly if needed. Direct-mode (sessionless) calls are unchanged; an existing session marker on the device also clears later sessionless fixes on release. cameraPoster sets or clears a virtual-scene back-camera poster (image path or generated QR, wall or table surface) on a running Android emulator through the emulator console, without a restart; it persists until cleared or the AVD is cold-booted, iOS and physical Android return unsupported, a console refusal (for example an AVD whose back camera is not virtualscene) is returned as an error, and the default camera pose may not face the poster. Connectivity values are desired end states and are verified by a fresh Android read; iOS connectivity writes are unsupported. Degraded network profiles (offline/veryBad/2g/3g/4g) are best-effort cellular shaping on an Android emulator, reported `partial` (they may not affect Wi-Fi/app traffic); only reset to `none` is fully verified. A session always restores the network to a clean `none` state on release/rebind. On an iOS Simulator networkCondition is per-app only: profile offline or none with appId, within a session, refuses the app's new connections through the opt-in network-extension filter under a renewed 15s lease; release, rebind, expiry or a missed renewal removes it, and other sessions cannot clear it." +
+    "Set device state such as Do Not Disturb, Android connectivity toggles (airplaneMode, wifiEnabled, bluetoothEnabled, locationEnabled), static location or background route playback on an Android emulator or iOS Simulator, iOS Simulator biometric enrollment, and device-wide network condition. A static fix, replacement route, or stop cancels the active route. The location result may include previousRoute with endedReason and lastError; stop also reports whether a route was active. On release or rebind of a session that set a location, iOS Simulator clears it with `simctl location clear`; failed clears are retried and quarantine the device until success or removal. Android emulator fixes persist after the session because the emulator console has no unset command; reset the fix explicitly if needed. Direct-mode (sessionless) calls are unchanged; an existing session marker on the device also clears later sessionless fixes on release. cameraPoster sets or clears a virtual-scene back-camera poster (image path or generated QR, wall or table surface) on a running Android emulator through the emulator console, without a restart; it persists until cleared or the AVD is cold-booted, iOS and physical Android return unsupported, a console refusal (for example an AVD whose back camera is not virtualscene) is returned as an error, and the default camera pose may not face the poster. Connectivity values are desired end states and are verified by a fresh Android read; iOS connectivity writes are unsupported. Degraded network profiles (offline/veryBad/2g/3g/4g) are best-effort cellular shaping on an Android emulator, reported `partial` (they may not affect Wi-Fi/app traffic); only reset to `none` is fully verified. A session always restores the network to a clean `none` state on release/rebind. On an iOS Simulator networkCondition is per-app only: profile offline, none, or a degraded profile (veryBad/2g/3g/4g, or delayMs/downloadKbps/uploadKbps) with appId, within a session, through the opt-in network-extension filter under a renewed 15s lease; release, rebind, expiry or a missed renewal removes it, and other sessions cannot clear it. Offline refuses the app's new connections. Degraded profiles shape only its new connections: delayMs is added to the round trip (half each way, once per burst), and downloadKbps/uploadKbps are kilobits per second (1000 bits) shared by the whole app per direction. Packet loss is not emulated (a loss-only request is refused, and loss in a profile is reported unapplied), shaping needs the network filter at contract version 4, and the result is `partial`: the provider acknowledged the rule, AutoMobile does not verify traffic." +
       " Clock control supports only rootable Android emulators; Play Store images, physical devices and iOS return unsupported. Set accepts ISO-8601 instants within 2000-01-01T00:00:00Z .. 2100-01-01T00:00:00Z (inclusive); cumulative advance must stay in that window. Commands have second-level precision; advance requires integer byMs >= 1000 (maximum 315360000000), uses device read-back time, and verifies movement with a 2000ms tolerance; set within tolerance reports outcome=unchanged. On session release/rebind/teardown/reset, AutoMobile explicitly restores HOST-derived real time plus the original auto_time, even if it was 1, and verifies both. Failed restore is retried and quarantines the device until success or removal. Clock control restarts adbd on the emulator; connections such as port forwards may be re-established. Restore unroots adbd if AutoMobile rooted it (bounded, best-effort). Hierarchy/observe caches and freshness baselines are invalidated on every clock change. The restore slot is in memory only: daemon restart loses it; reset is recovery to HOST time plus auto_time=1 on a rootable emulator. Without a slot, unsupported targets report unsupported/nothing to reset without clock mutations; with a slot, refused root reports failure and retains pending restoration. Sessionless callers must reset explicitly. Session-bound and sessionless clock writes share one device queue and original ownership baseline; session release restores the device while sessionless ownership persists until reset or removal. Removal cancels clock work for that device incarnation. Changing the clock affects TLS/certificate validation, token expiry, and freshness checks.",
     setDeviceStateSchema,
     setDeviceStateHandler,

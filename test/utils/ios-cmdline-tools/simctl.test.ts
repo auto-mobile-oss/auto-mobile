@@ -636,7 +636,7 @@ describe("Simctl", function () {
             state: "available",
             source: "platform",
             reason:
-              "Per-app only: setDeviceState networkCondition offline or none with appId, within a session, through the opt-in network-extension backend (install and approval required; getDeviceState networkCondition reports its state). Device-wide conditions and latency or bandwidth profiles are unsupported.",
+              "Per-app only: setDeviceState networkCondition offline, none, or a degraded profile (veryBad, 2g, 3g, 4g, or delayMs/downloadKbps/uploadKbps: latency and bandwidth; packet loss is not emulated) with appId, within a session, through the opt-in network-extension backend (install and approval required; getDeviceState networkCondition reports its state). Shaping needs the network filter at contract version 4. The provider acknowledges the rule; AutoMobile does not verify it against traffic. Device-wide conditions are unsupported.",
           },
           {
             id: "ios.simulator.connectivity",

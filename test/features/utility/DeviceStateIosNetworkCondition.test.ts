@@ -155,6 +155,7 @@ describe("DeviceState iOS Simulator networkCondition (#10590, #10264)", () => {
       rules: [
         {
           appId: APP,
+          condition: "offline",
           profile: "offline",
           revision: 1,
           ownerGeneration: 500,
@@ -191,27 +192,20 @@ describe("DeviceState iOS Simulator networkCondition (#10590, #10264)", () => {
     expect(bridge.statusCalls).toBe(0);
   });
 
-  for (const input of [
-    { profile: "3g" as const, named: "profile `3g`" },
-    { profile: "none" as const, delayMs: 300, named: "`delayMs`" },
-    { packetLossPercent: 10, named: "`packetLossPercent`" },
-  ]) {
-    test(`unsupported shaping (${input.named}) is refused by name and not applied`, async () => {
-      const bridge = new FakeNetworkFilterBridge();
-      bridge.setState("ready");
-      const { named, ...request } = input;
+  test("packet loss alone is refused by name without contacting the controller", async () => {
+    const bridge = new FakeNetworkFilterBridge();
+    bridge.setState("ready");
 
-      const result = await deviceState(bridge, context()).setState({
-        networkCondition: { ...request, appId: APP },
-      });
-
-      expect(result.success).toBe(false);
-      expect(result.networkCondition).toMatchObject({ supported: false, scope: "app", appId: APP });
-      expect(result.networkCondition?.error).toContain(named);
-      expect(result.networkCondition?.error).toContain("#10265");
-      expect(bridge.ruleCalls).toEqual([]);
+    const result = await deviceState(bridge, context()).setState({
+      networkCondition: { packetLossPercent: 10, appId: APP },
     });
-  }
+
+    expect(result.success).toBe(false);
+    expect(result.networkCondition).toMatchObject({ supported: false, scope: "app", appId: APP });
+    expect(result.networkCondition?.error).toContain("Packet loss cannot be emulated");
+    expect(result.networkCondition?.error).toContain("nothing was applied");
+    expect(bridge.ruleCalls).toEqual([]);
+  });
 
   test("offline outside a session is refused: nothing would renew or remove the rule", async () => {
     const bridge = new FakeNetworkFilterBridge();
@@ -245,7 +239,13 @@ describe("DeviceState iOS Simulator networkCondition (#10590, #10264)", () => {
       appliedProfile: "offline",
       acknowledged: true,
       coverage: "partial",
-      rule: { appId: APP, profile: "offline", revision: 1, ownerGeneration: 500 },
+      rule: {
+        appId: APP,
+        condition: "offline",
+        profile: "offline",
+        revision: 1,
+        ownerGeneration: 500,
+      },
     });
     expect(result.networkCondition?.rule?.leaseExpiresInMs).toBe(15_000);
     expect(result.networkCondition?.verified).toBeUndefined();
@@ -307,7 +307,7 @@ describe("DeviceState iOS Simulator networkCondition (#10590, #10264)", () => {
     });
 
     expect(result.success).toBe(false);
-    expect(result.networkCondition?.error).toContain("Another session holds the offline rule");
+    expect(result.networkCondition?.error).toContain("Another session holds the rule");
     expect(bridge.activeRules().map((rule) => rule.owner)).toEqual(["session-a"]);
     expect(iosAppNetworkRuleOutcome(result)).toBe("unchanged");
   });

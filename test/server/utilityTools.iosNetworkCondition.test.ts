@@ -261,4 +261,149 @@ describe("setDeviceState iOS Simulator app offline (#10264)", () => {
     expect(result.networkCondition.error).toContain("needs a daemon session");
     expect(bridge.ruleCalls).toEqual([]);
   });
+
+  // Shaped rules reuse the offline session harness and lifecycle helpers (#10265).
+  const set = (networkCondition: Record<string, unknown>, extra: Record<string, unknown> = {}) =>
+    call("setDeviceState", {
+      sessionUuid: SESSION,
+      networkCondition: { appId: APP, ...networkCondition },
+      ...extra,
+    });
+
+  test("a shaped set registers the slot, renews the lease, and release resets it", async () => {
+    const applied = await set({ profile: "3g" });
+
+    expect(applied.success).toBe(true);
+    expect(applied.networkCondition).toMatchObject({
+      appliedProfile: "3g",
+      acknowledged: true,
+      rule: { condition: "shaped", revision: 1 },
+    });
+    expect(manager.getNetworkCondition(SESSION)?.iosAppRule).toMatchObject({
+      udid: SIM,
+      bundleId: APP,
+      installedRevision: 1,
+    });
+
+    await timer.advanceTimeAsync(10_000);
+    expect(commands()).toEqual([
+      ["apply", SESSION, 1],
+      ["renew", SESSION, 1],
+      ["renew", SESSION, 1],
+    ]);
+
+    await manager.releaseSession(SESSION);
+    await timer.advanceTimeAsync(15_000);
+    expect(bridge.ruleCalls.map((entry) => entry.command)).toEqual([
+      "apply",
+      "renew",
+      "renew",
+      "reset",
+    ]);
+    expect(bridge.ruleCalls.at(-1)?.ownership.revision).toBeGreaterThan(1);
+    expect(bridge.activeRules()).toEqual([]);
+  });
+
+  test("rebind removes a shaped rule from the old simulator", async () => {
+    await set({ profile: "2g" });
+
+    await manager.rebindSession(SESSION, OTHER_SIM, "ios");
+    await timer.advanceTimeAsync(15_000);
+
+    expectFencedResets(["apply", "reset"]);
+    expect(bridge.activeRules()).toEqual([]);
+  });
+
+  test("a TTL on a shaped rule elapses into a reset", async () => {
+    await set({ profile: "4g", expiresInSeconds: 7 });
+
+    await timer.advanceTimeAsync(20_000);
+
+    expect(bridge.activeRules()).toEqual([]);
+    expect(manager.getNetworkCondition(SESSION)).toBeUndefined();
+    expect(manager.activeIosAppNetworkLease(SESSION)).toBeUndefined();
+  });
+
+  test("explicit none removes a shaped rule and release then sends nothing more", async () => {
+    await set({ delayMs: 300 });
+
+    const reset = await restore();
+    await manager.releaseSession(SESSION);
+    await timer.advanceTimeAsync(15_000);
+
+    expect(reset.networkCondition).toMatchObject({ appliedProfile: "none", acknowledged: true });
+    expect(commands()).toEqual([
+      ["apply", SESSION, 1],
+      ["reset", SESSION, 2],
+    ]);
+  });
+
+  test("another session cannot clear a shaped rule", async () => {
+    await set({ profile: "3g" });
+    const intruder = new IosAppNetworkRuleClient(bridge);
+
+    const result = await intruder.reset({
+      udid: SIM,
+      bundleId: APP,
+      owner: "other-session",
+      ownerGeneration: 1,
+      revision: 9,
+    });
+
+    expect(result).toMatchObject({ kind: "refused", outcome: "owned_by_another_session" });
+    expect(bridge.activeRules().map((rule) => rule.condition)).toEqual(["shaped"]);
+  });
+
+  test("offline then shaped for the same app is one newer-revision apply, and back", async () => {
+    await set({ profile: "offline" });
+    const shaped = await set({ profile: "3g" });
+    const back = await set({ profile: "offline" });
+
+    expect(shaped.success).toBe(true);
+    expect(back.success).toBe(true);
+    expect(commands()).toEqual([
+      ["apply", SESSION, 1],
+      ["apply", SESSION, 2],
+      ["apply", SESSION, 3],
+    ]);
+    expect(bridge.activeRules().map((rule) => rule.condition)).toEqual(["offline"]);
+  });
+
+  test("a shaped rule for a different app keeps the one-app-per-session refusal", async () => {
+    await set({ profile: "3g" });
+
+    const second = await call("setDeviceState", {
+      sessionUuid: SESSION,
+      networkCondition: { profile: "2g", appId: "com.example.other" },
+    }).catch((error: unknown) => ({ thrown: String(error) }));
+
+    expect(JSON.stringify(second)).toContain("already holds");
+    expect(commands()).toEqual([["apply", SESSION, 1]]);
+  });
+
+  for (const [name, networkCondition, installs] of [
+    ["offline", { profile: "offline" }, true],
+    ["a degraded profile", { profile: "veryBad" }, true],
+    ["explicit delay over none", { profile: "none", delayMs: 100 }, true],
+    ["explicit bandwidth alone", { downloadKbps: 500 }, true],
+    ["packet loss alone", { packetLossPercent: 10 }, false],
+  ] as const) {
+    test(`the session plan and the setter agree for ${name}`, async () => {
+      const result = await set(networkCondition);
+
+      expect(bridge.ruleCalls.length > 0).toBe(installs);
+      expect(Boolean(result.networkCondition.rule)).toBe(installs);
+      expect(Boolean(manager.getNetworkCondition(SESSION)?.iosAppRule)).toBe(installs);
+    });
+  }
+
+  test("a sessionless shaped request is refused and installs nothing", async () => {
+    const result = await call("setDeviceState", {
+      networkCondition: { profile: "3g", appId: APP },
+    });
+
+    expect(result.success).toBe(false);
+    expect(result.networkCondition.error).toContain("needs a daemon session");
+    expect(bridge.ruleCalls).toEqual([]);
+  });
 });

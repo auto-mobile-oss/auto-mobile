@@ -62,7 +62,11 @@ import { z } from "zod/v4";
 import {
   ExecNetworkFilterBridge,
   networkFilterNextStep,
+  NETWORK_FILTER_UPGRADE_COMMAND,
   type NetworkFilterBridge,
+  type NetworkFilterRuleStatus,
+  type NetworkFilterShapingRequest,
+  type NetworkFilterShapingResolution,
   type NetworkFilterState,
   type NetworkFilterStatus,
 } from "../network-filter/NetworkFilterBridge";
@@ -293,7 +297,12 @@ export interface NetworkConditionBackendState {
 /** One leased per-app rule the iOS Simulator provider enforces (#10264). */
 export interface IosAppNetworkRuleState {
   appId: string;
-  profile: "offline";
+  /** `offline` cuts the app's new flows; `shaped` adds latency and/or caps bandwidth (#10265). */
+  condition: "offline" | "shaped";
+  /** Offline rules only, so existing consumers keep working. */
+  profile?: "offline";
+  /** Shaped rules only: the effects the provider accepted, taken from its resolution. */
+  shaping?: IosAppNetworkShapingState;
   revision: number;
   ownerGeneration: number;
   /** The owning daemon session (reads only). */
@@ -302,6 +311,16 @@ export interface IosAppNetworkRuleState {
   leaseExpiresInMs?: number;
   /** New flows of the app the provider refused under this revision (reads only). */
   droppedFlows?: number;
+}
+
+/** What the provider accepted for a shaped rule. Delays are milliseconds; rates are bytes per second. */
+export interface IosAppNetworkShapingState {
+  outboundDelayMs: number;
+  inboundDelayMs: number;
+  outboundBytesPerSecond?: number;
+  inboundBytesPerSecond?: number;
+  applied: string[];
+  unapplied: string[];
 }
 
 export interface NetworkConditionState {
@@ -668,12 +687,15 @@ function iosSimulatorNetworkConditionError(state: NetworkFilterState): string {
 /** A simulator shares the Mac's network stack, so only one app at a time is selectable (#10264). */
 const IOS_SIMULATOR_NETWORK_CONDITION_APP_REQUIRED_ERROR =
   "On iOS Simulator, networkCondition applies to one app, never the whole simulator: pass " +
-  "networkCondition.appId (the app's bundle id) with profile `offline`, or `none` to restore it. " +
-  "The simulator shares the Mac's network stack, so a device-wide condition is not supported.";
+  "networkCondition.appId (the app's bundle id) with profile `offline`, a degraded profile " +
+  "(`veryBad`, `2g`, `3g`, `4g`) or explicit delayMs/downloadKbps/uploadKbps values, or `none` " +
+  "to restore it. The simulator shares the Mac's network stack, so a device-wide condition is " +
+  "not supported.";
 
 const IOS_SIMULATOR_NETWORK_CONDITION_SESSION_REQUIRED_ERROR =
-  "Taking an iOS Simulator app offline needs a daemon session: the session renews the network " +
-  "filter's lease and removes the rule on release, rebind or expiry. Run this call within a session.";
+  "Changing the network condition of an iOS Simulator app needs a daemon session: the session " +
+  "renews the network filter's lease and removes the rule on release, rebind or expiry. Run " +
+  "this call within a session.";
 
 /** What a per-app iOS offline rule does and does not cover (#10264). */
 export const IOS_APP_NETWORK_CONDITION_LIMITATIONS: readonly string[] = Object.freeze([
@@ -681,27 +703,150 @@ export const IOS_APP_NETWORK_CONDITION_LIMITATIONS: readonly string[] = Object.f
   "Flows the filter cannot attribute to this app on this simulator are allowed, so coverage is partial.",
   "The provider acknowledged the rule; AutoMobile does not verify traffic behaviour.",
   `The rule ends on its own unless the session renews it within ${IOS_APP_NETWORK_RULE_LEASE_MS / 1000}s.`,
-  "Latency, bandwidth and packet-loss profiles are not supported on iOS Simulator (#10265).",
 ]);
 
-function iosUnsupportedNetworkConditionError(input: SetNetworkConditionInput): string {
-  const named = [
-    ...(input.profile !== undefined && input.profile !== "offline" && input.profile !== "none"
-      ? [`profile \`${input.profile}\``]
-      : []),
-    ...(["delayMs", "downloadKbps", "uploadKbps", "packetLossPercent"] as const)
-      .filter((field) => input[field] !== undefined && input[field] !== 0)
-      .map((field) => `\`${field}\``),
-  ];
-  return (
-    `iOS Simulator supports only profile \`offline\` and \`none\` for one app; ` +
-    `${named.join(", ") || "this request"} cannot be applied (latency and bandwidth shaping is #10265).`
-  );
+/** What a per-app iOS latency/bandwidth rule does and does not cover (#10265). */
+export const IOS_APP_NETWORK_SHAPING_LIMITATIONS: readonly string[] = Object.freeze([
+  "Only new connections of the app are shaped; connections already open are not.",
+  "Flows the filter cannot attribute to this app on this simulator are not shaped, so coverage is partial.",
+  "Latency is added once per burst in each direction (half the round trip each way), not per packet.",
+  "Bandwidth is one shared budget per direction for the whole app, not per connection.",
+  "Packet loss is never emulated; a content filter cannot drop packets of an established flow.",
+  "The provider acknowledged the rule; AutoMobile does not verify traffic behaviour, and the data path's NetworkExtension behaviour is unverified until a signed run (#10263).",
+  `The rule ends on its own unless the session renews it within ${IOS_APP_NETWORK_RULE_LEASE_MS / 1000}s.`,
+]);
+
+/** The ranges the provider accepts for a shaped rule, in the request's units. */
+const IOS_APP_NETWORK_SHAPING_RANGES =
+  "Accepted: delayMs 0-4000 (milliseconds added to the round trip); downloadKbps and uploadKbps " +
+  "0 for unlimited or 8-1000000 (kilobits per second, 1000 bits).";
+
+/** What an iOS per-app request does, from the shared classifier; the setter and the session plan both use it. */
+export type IosAppNetworkConditionAction = "apply-offline" | "apply-shaped" | "reset" | "refuse";
+
+export function iosAppNetworkConditionAction(
+  input: SetNetworkConditionInput,
+): IosAppNetworkConditionAction {
+  switch (classifyNetworkConditionRequest(input)) {
+    case "reset":
+      return "reset";
+    case "degrade":
+      return input.profile === "offline" ? "apply-offline" : "apply-shaped";
+    default:
+      return "refuse";
+  }
+}
+
+function iosRefusedConditionError(input: SetNetworkConditionInput): string {
+  if (classifyNetworkConditionRequest(input) === "loss-only") {
+    return (
+      "Packet loss cannot be emulated by the network content filter, so packetLossPercent alone " +
+      "applies nothing and nothing was applied. Add delayMs, downloadKbps or uploadKbps, or use " +
+      "profile `offline`."
+    );
+  }
+  return "This request cannot be applied to an iOS Simulator app; nothing was applied.";
+}
+
+/** The request field behind each provider shaping component. */
+const IOS_SHAPING_COMPONENT_FIELDS = {
+  latency: "delayMs",
+  downloadBandwidth: "downloadKbps",
+  uploadBandwidth: "uploadKbps",
+  packetLoss: "packetLossPercent",
+} as const;
+
+type IosShapingComponent = keyof typeof IOS_SHAPING_COMPONENT_FIELDS;
+
+function iosShapingRequest(values: NetworkConditionValues): NetworkFilterShapingRequest {
+  return {
+    delayMs: values.delayMs,
+    downloadKbps: values.downloadKbps,
+    uploadKbps: values.uploadKbps,
+    packetLossPercent: values.packetLossPercent,
+  };
+}
+
+function iosShapingState(resolution: NetworkFilterShapingResolution): IosAppNetworkShapingState {
+  const { profile } = resolution;
+  return {
+    outboundDelayMs: profile.outboundDelayMilliseconds,
+    inboundDelayMs: profile.inboundDelayMilliseconds,
+    ...(profile.outboundBytesPerSecond !== undefined
+      ? { outboundBytesPerSecond: profile.outboundBytesPerSecond }
+      : {}),
+    ...(profile.inboundBytesPerSecond !== undefined
+      ? { inboundBytesPerSecond: profile.inboundBytesPerSecond }
+      : {}),
+    applied: [...resolution.applied],
+    unapplied: [...resolution.unapplied],
+  };
+}
+
+/** One sentence per request component the provider did not apply. */
+function iosUnappliedWarning(
+  unapplied: readonly IosShapingComponent[],
+  values: NetworkConditionValues,
+): string | undefined {
+  const sentences = unapplied.map((component) => {
+    const field = IOS_SHAPING_COMPONENT_FIELDS[component];
+    const reason =
+      component === "packetLoss"
+        ? "a content filter cannot emulate packet loss"
+        : "the provider could not apply it";
+    return `${field} ${values[field]} was not applied: ${reason}`;
+  });
+  return sentences.length > 0 ? `${sentences.join("; ")}.` : undefined;
+}
+
+/** The warning of an acknowledged apply: a reconciled answer, and what a shaped rule left unapplied. */
+function iosAppliedWarning(
+  result: Extract<IosAppNetworkApplyResult, { kind: "applied" }>,
+  values: NetworkConditionValues | undefined,
+): string | undefined {
+  const unapplied =
+    values && result.shaping ? iosUnappliedWarning(result.shaping.unapplied, values) : undefined;
+  const warnings = [
+    result.reconciled
+      ? "The controller's answer was lost; a status read-back found the rule installed."
+      : undefined,
+    values && !result.shaping
+      ? "The provider did not report which shaping effects it accepted."
+      : undefined,
+    unapplied,
+  ].filter((warning): warning is string => warning !== undefined);
+  return warnings.length > 0 ? warnings.join(" ") : undefined;
+}
+
+function iosRuleStateFromStatus(rule: NetworkFilterRuleStatus): IosAppNetworkRuleState {
+  return {
+    appId: rule.target.bundleId,
+    condition: rule.condition,
+    ...(rule.condition === "offline" ? { profile: "offline" as const, droppedFlows: rule.droppedFlows } : {}),
+    ...(rule.condition === "shaped" ? { shaping: iosShapingState(rule.shaping) } : {}),
+    revision: rule.revision,
+    ownerGeneration: rule.ownerGeneration,
+    owner: rule.owner,
+    leaseExpiresInMs: rule.leaseRemainingMilliseconds,
+  };
+}
+
+/** The limitations that apply to the listed rules: offline's, plus shaping's when any rule shapes. */
+function iosLimitationsFor(rules: readonly IosAppNetworkRuleState[]): string[] {
+  return rules.some((rule) => rule.condition === "shaped")
+    ? [
+        ...new Set([
+          ...IOS_APP_NETWORK_CONDITION_LIMITATIONS,
+          ...IOS_APP_NETWORK_SHAPING_LIMITATIONS,
+        ]),
+      ]
+    : [...IOS_APP_NETWORK_CONDITION_LIMITATIONS];
 }
 
 /**
  * What an iOS per-app write did to the session's rule, for the session layer:
- * the provider installed it, removed it, or neither.
+ * the provider installed it, removed it, or neither. An acknowledged write that
+ * returns a rule installed one (offline or shaped); `none` without a rule is a reset.
  */
 export function iosAppNetworkRuleOutcome(
   result: Pick<DeviceStateResult, "networkCondition">,
@@ -710,7 +855,7 @@ export function iosAppNetworkRuleOutcome(
   if (!state || state.scope !== "app" || state.error || !state.acknowledged) {
     return "unchanged";
   }
-  if (state.appliedProfile === "offline") {
+  if (state.rule) {
     return "installed";
   }
   return state.appliedProfile === "none" ? "removed" : "unchanged";
@@ -2512,17 +2657,7 @@ export class DeviceState {
     const udid = this.device.deviceId.toUpperCase();
     const rules = (status.rules ?? [])
       .filter((rule) => rule.target.simulator.udid.toUpperCase() === udid)
-      // Shaped rules are reported in a later change.
-      .filter((rule) => rule.condition === "offline")
-      .map((rule): IosAppNetworkRuleState => ({
-        appId: rule.target.bundleId,
-        profile: rule.condition,
-        revision: rule.revision,
-        ownerGeneration: rule.ownerGeneration,
-        owner: rule.owner,
-        leaseExpiresInMs: rule.leaseRemainingMilliseconds,
-        droppedFlows: rule.droppedFlows,
-      }));
+      .map(iosRuleStateFromStatus);
     return {
       supported: true,
       capability: "partial",
@@ -2531,7 +2666,7 @@ export class DeviceState {
       scope: "app",
       rules,
       coverage: "partial",
-      limitations: [...IOS_APP_NETWORK_CONDITION_LIMITATIONS],
+      limitations: iosLimitationsFor(rules),
     };
   }
 
@@ -2812,9 +2947,10 @@ export class DeviceState {
   }
 
   /**
-   * iOS Simulator: take one explicitly named app offline, or restore it, through
-   * the leased network-extension rule (#10264). Device-wide requests and every
-   * profile but `offline`/`none` are refused without contacting the controller.
+   * iOS Simulator: take one explicitly named app offline, shape its traffic
+   * (latency/bandwidth), or restore it, through the leased network-extension
+   * rule (#10264, #10265). Device-wide requests and requests with nothing a
+   * content filter can apply are refused without contacting the controller.
    */
   private async setIosNetworkCondition(
     input: SetNetworkConditionInput,
@@ -2842,13 +2978,9 @@ export class DeviceState {
     if (!input.appId) {
       return refused(IOS_SIMULATOR_NETWORK_CONDITION_APP_REQUIRED_ERROR, { scope: "device" });
     }
-    const kind = classifyNetworkConditionRequest(input);
-    const isReset = kind === "reset";
-    if (!isReset && !(kind === "degrade" && profile === "offline")) {
-      return refused(iosUnsupportedNetworkConditionError(input), {
-        scope: "app",
-        appId: input.appId,
-      });
+    const action = iosAppNetworkConditionAction(input);
+    if (action === "refuse") {
+      return refused(iosRefusedConditionError(input), { scope: "app", appId: input.appId });
     }
     const base: NetworkConditionState = {
       supported: true,
@@ -2858,24 +2990,65 @@ export class DeviceState {
       appId: input.appId,
       requestedProfile: profile,
       coverage: "partial",
-      limitations: [...IOS_APP_NETWORK_CONDITION_LIMITATIONS],
+      limitations: [
+        ...(action === "apply-shaped"
+          ? IOS_APP_NETWORK_SHAPING_LIMITATIONS
+          : IOS_APP_NETWORK_CONDITION_LIMITATIONS),
+      ],
     };
     const context = this.iosAppNetworkRule?.();
     if (!context) {
       return { ...base, error: IOS_SIMULATOR_NETWORK_CONDITION_SESSION_REQUIRED_ERROR };
     }
     const client = new IosAppNetworkRuleClient(this.networkFilterBridge);
-    return isReset
-      ? this.iosResetResult(base, context, await client.reset(context.rule))
-      : this.iosApplyResult(
-          base,
-          context,
-          await client.applyOffline(
-            context.rule,
-            IOS_APP_NETWORK_RULE_LEASE_MS,
-            context.nextRevision,
-          ),
-        );
+    if (action === "reset") {
+      return this.iosResetResult(base, context, await client.reset(context.rule));
+    }
+    if (action === "apply-offline") {
+      return this.iosApplyResult(
+        base,
+        context,
+        await client.applyOffline(
+          context.rule,
+          IOS_APP_NETWORK_RULE_LEASE_MS,
+          context.nextRevision,
+        ),
+      );
+    }
+    const values = resolveNetworkValues(profile, input);
+    const applied = await client.applyShaped(
+      context.rule,
+      iosShapingRequest(values),
+      IOS_APP_NETWORK_RULE_LEASE_MS,
+      context.nextRevision,
+    );
+    return this.iosApplyResult({ ...base, values }, context, applied);
+  }
+
+  /** The `rule` entry and warning of an acknowledged apply, for either condition. */
+  private iosAppliedRule(
+    base: NetworkConditionState,
+    context: IosAppNetworkRuleCommandContext,
+    result: Extract<IosAppNetworkApplyResult, { kind: "applied" }>,
+  ): Pick<NetworkConditionState, "rule" | "warning"> {
+    const { rule } = context;
+    const shaped = base.values !== undefined;
+    const shaping = shaped && result.shaping ? iosShapingState(result.shaping) : undefined;
+    const warning = iosAppliedWarning(result, base.values);
+    return {
+      rule: {
+        appId: rule.bundleId,
+        condition: shaped ? "shaped" : "offline",
+        ...(shaped ? {} : { profile: "offline" as const }),
+        ...(shaping ? { shaping } : {}),
+        revision: result.installedRevision,
+        ownerGeneration: rule.ownerGeneration,
+        ...(result.leaseRemainingMs !== undefined
+          ? { leaseExpiresInMs: result.leaseRemainingMs }
+          : {}),
+      },
+      ...(warning !== undefined ? { warning } : {}),
+    };
   }
 
   private iosApplyResult(
@@ -2884,41 +3057,39 @@ export class DeviceState {
     result: IosAppNetworkApplyResult,
   ): NetworkConditionState {
     const { rule } = context;
+    const shaped = base.values !== undefined;
     switch (result.kind) {
-      case "applied":
+      case "applied": {
+        const profile = shaped ? (base.requestedProfile ?? "none") : "offline";
         return {
           ...base,
-          profile: "offline",
-          appliedProfile: "offline",
+          profile,
+          appliedProfile: profile,
           acknowledged: true,
-          rule: {
-            appId: rule.bundleId,
-            profile: "offline",
-            revision: result.installedRevision,
-            ownerGeneration: rule.ownerGeneration,
-            ...(result.leaseRemainingMs !== undefined
-              ? { leaseExpiresInMs: result.leaseRemainingMs }
-              : {}),
-          },
-          ...(result.reconciled
-            ? {
-                warning:
-                  "The controller's answer was lost; a status read-back found the rule installed.",
-              }
-            : {}),
+          ...this.iosAppliedRule(base, context, result),
         };
+      }
       case "refused":
         return {
           ...base,
           verified: false,
-          error: iosRuleRefusalError(rule.bundleId, result.outcome),
+          error: iosApplyRefusalError(rule.bundleId, result, base.values),
         };
       case "upgrade_required":
-        return this.iosApplyResult(base, context, {
-          kind: "not_ready",
-          state: "unavailable",
-          detail: result.detail,
-        });
+        return {
+          ...base,
+          verified: false,
+          controller: {
+            state: "ready",
+            contractVersion: result.installedVersion,
+            detail: result.detail,
+            nextStep: `Update the network filter with \`${result.command}\`.`,
+          },
+          error:
+            `The installed network filter speaks contract version ${result.installedVersion}; ` +
+            `shaped network conditions need version ${result.requiredVersion}. Update it with ` +
+            `\`${result.command}\`. Profile \`offline\` and \`none\` keep working with the installed version.`,
+        };
       case "not_ready":
         return {
           ...base,
@@ -2934,7 +3105,7 @@ export class DeviceState {
           verified: false,
           controller: this.networkFilterController({ state: result.state, detail: result.detail }),
           error:
-            `The network filter did not confirm taking ${rule.bundleId} offline (${result.detail}), ` +
+            `The network filter did not confirm ${shaped ? "shaping traffic for" : "taking"} ${rule.bundleId}${shaped ? "" : " offline"} (${result.detail}), ` +
             `and a read-back did not find the rule; ${result.rolledBack ? "it was rolled back" : "a rollback was sent but not confirmed, so any late rule ends with its lease"}. ` +
             networkFilterNextStep(result.state),
         };
@@ -2981,7 +3152,7 @@ function iosRuleRefusalError(bundleId: string, outcome: string): string {
   switch (outcome) {
     case "owned_by_another_session":
       return (
-        `Another session holds the offline rule for ${bundleId} on this simulator; it was not ` +
+        `Another session holds the rule for ${bundleId} on this simulator; it was not ` +
         "changed. It ends when that session resets or releases it, or its lease expires."
       );
     case "stale_generation":
@@ -2990,4 +3161,30 @@ function iosRuleRefusalError(bundleId: string, outcome: string): string {
     default:
       return `The network filter refused the rule for ${bundleId}: ${outcome}.`;
   }
+}
+
+/** The error of a refused apply: shaping-specific outcomes explain themselves, others are condition-neutral. */
+function iosApplyRefusalError(
+  bundleId: string,
+  result: Extract<IosAppNetworkApplyResult, { kind: "refused" }>,
+  values: NetworkConditionValues | undefined,
+): string {
+  if (result.outcome === "unsupported_condition") {
+    return (
+      "The installed network filter cannot shape traffic for this rule. Update it with " +
+      `\`${NETWORK_FILTER_UPGRADE_COMMAND}\`; profile \`offline\` and \`none\` keep working.`
+    );
+  }
+  if (result.outcome !== "invalid_shaping") {
+    return iosRuleRefusalError(bundleId, result.outcome);
+  }
+  const { rejection } = result;
+  if (rejection?.component && values) {
+    const field = IOS_SHAPING_COMPONENT_FIELDS[rejection.component];
+    return `The network filter rejected ${field} ${values[field]} for ${bundleId}: out of range. ${IOS_APP_NETWORK_SHAPING_RANGES} Nothing was applied.`;
+  }
+  return (
+    `Nothing in this request for ${bundleId} can be applied: it needs a latency or bandwidth ` +
+    `component, and packet loss cannot be emulated by a content filter. ${IOS_APP_NETWORK_SHAPING_RANGES} Nothing was applied.`
+  );
 }
