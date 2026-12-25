@@ -411,6 +411,45 @@ Available Packages:
       };
     }
 
+    test("discovers an installed automotive extension image from an sdkmanager row", async () => {
+      const mockDeps = createDependencies();
+      const fakeTimer = createFakeTimer();
+      const originalSpawn = mockDeps.spawn;
+      mockDeps.spawn = (command, args, options) => {
+        const child = originalSpawn(command, args, options) as ReturnType<typeof originalSpawn> & {
+          triggerStdout(data: Buffer): void;
+          triggerClose(code: number): void;
+        };
+        fakeTimer.setTimeout(() => {
+          child.triggerStdout(
+            Buffer.from(`Installed packages:
+  system-images;android-34-ext9;android-automotive;arm64-v8a | 1 | Automotive ARM 64 v8a System Image
+`),
+          );
+          child.triggerClose(0);
+        }, 0);
+        return child;
+      };
+
+      const result = await resolveWithFakeTimer(
+        fakeTimer,
+        avdmanager.listInstalledSystemImages(
+          { apiLevel: 34, tag: "android-automotive", abi: "arm64-v8a" },
+          mockDeps,
+        ),
+      );
+
+      expect(result).toEqual([
+        expect.objectContaining({
+          packageName: "system-images;android-34-ext9;android-automotive;arm64-v8a",
+          apiIdentifier: "34-ext9",
+          apiLevel: 34,
+          tag: "android-automotive",
+          abi: "arm64-v8a",
+        }),
+      ]);
+    });
+
     test("returns only the installed section", async () => {
       const mockDeps = createDependencies();
       const fakeTimer = createFakeTimer();

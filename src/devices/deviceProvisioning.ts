@@ -667,7 +667,7 @@ export function pickAndroidSystemImage(
   const runnable = familyImages.filter((image) => preferences.includes(image.abi));
   const candidates = runnable.length > 0 ? runnable : familyImages;
 
-  // Precedence is major API > ABI > tag > minor > packageName; keep capability
+  // Precedence is major API > ABI > tag > minor > extension > packageName; keep capability
   // and rootability preferences ahead of point-release freshness.
   return [...candidates].sort((a, b) => {
     const apiDelta = b.apiLevel - a.apiLevel;
@@ -682,9 +682,15 @@ export function pickAndroidSystemImage(
     if (tagDelta !== 0) {
       return tagDelta;
     }
-    const minorDelta = compareStrictNumericVersions(b.apiIdentifier, a.apiIdentifier);
+    const [aVersion, aExtension = "0"] = a.apiIdentifier.split("-ext");
+    const [bVersion, bExtension = "0"] = b.apiIdentifier.split("-ext");
+    const minorDelta = compareStrictNumericVersions(bVersion, aVersion);
     if (minorDelta !== 0) {
       return minorDelta;
+    }
+    const extensionDelta = Number(bExtension) - Number(aExtension);
+    if (extensionDelta !== 0) {
+      return extensionDelta;
     }
     return a.packageName.localeCompare(b.packageName);
   })[0];

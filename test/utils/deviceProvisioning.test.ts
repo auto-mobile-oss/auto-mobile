@@ -1096,6 +1096,45 @@ describe("DefaultDeviceProvisioner", () => {
     ]);
   });
 
+  it.each([
+    [["34", "34-ext9"], "34-ext9"],
+    [["34-ext9", "34"], "34-ext9"],
+    [["34-ext9", "34-ext10"], "34-ext10"],
+    [["34-ext10", "34-ext9"], "34-ext10"],
+    [["34-ext99", "34.1"], "34.1"],
+    [["34.1", "34-ext99"], "34.1"],
+    [["34.1-ext99", "34.2"], "34.2"],
+    [["34.2", "34.1-ext99"], "34.2"],
+    [["34.1-ext9", "34.1-ext10"], "34.1-ext10"],
+  ] as const)(
+    "orders extension API candidates %j and preserves runtime %s",
+    async (identifiers, expected) => {
+      const avd = new FakeAndroidAvdCreator(
+        identifiers.map((identifier) =>
+          systemImage(34, "android-automotive", "arm64-v8a", identifier),
+        ),
+      );
+      const provisioner = new DefaultDeviceProvisioner({
+        iosCreator: () => undefined,
+        androidCreator: () => avd,
+        idGenerator: new CountingIdGenerator("uuid"),
+        architecture: "arm64",
+      });
+
+      const created = await provisioner.provision({
+        platform: "android",
+        formFactor: "automotive",
+        minOsVersion: "34",
+        maxOsVersion: "34",
+      });
+
+      expect(created.runtime).toBe(`android-${expected}`);
+      expect(avd.createCalls[0]?.package).toBe(
+        `system-images;android-${expected};android-automotive;arm64-v8a`,
+      );
+    },
+  );
+
   it("returns the exact minor runtime selected through the parser and creator", async () => {
     const images = parseSystemImages(
       `Installed packages:
