@@ -7,6 +7,14 @@ public enum PrototypeRemoteImages {
     public static let maxDownloadBytes = 8_388_608
     public static let androidHeapDivisor = 8
     public static let maxIOSMemoryBytes = 67_108_864
+    /// 64 MiB at four bytes per pixel permits a 4096-pixel square.
+    static let maxIOSDecodedDimension = 4096
+
+    #if DEBUG
+        static let developmentLoopback = true
+    #else
+        static let developmentLoopback = false
+    #endif
     public static let maxDiskBytes = 134_217_728
     public static let maxLoads = 6
 

@@ -73,7 +73,14 @@ final class AutoMobilePrototypeCapabilitiesTests: XCTestCase {
         // not through the static list this test reads.
         // no renderer yet, and so do device media items (#14192).
         var exclusions: Set<String> = [
+<<<<<<< HEAD
+            "prototype_network_upload_v1", // Contract only until upload execution ships.
+||||||| 3e42e293133
             "prototype_remote_image_v1", // Validation only; no remote image loader is implemented.
+            "prototype_network_upload_v1", // Contract only until upload execution ships.
+=======
+            "prototype_remote_image_v1", // Validation only; no remote image loader is implemented.
+>>>>>>> 4afb5a3a3810b23c1f901aca184a4182c5c1470d
             // Realtime transport, routing and lifecycle remain owed by the runtime slices.
             "prototype_platform_realtime_v1", "prototype_platform_realtime_device_v1",
             "prototype_platform_test_v1",
