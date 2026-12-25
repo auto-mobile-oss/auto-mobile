@@ -2497,6 +2497,12 @@
                 "name": "stagger"
               },
               "optional": true
+            },
+            "sharedKey": {
+              "rule": {
+                "kind": "key"
+              },
+              "optional": true
             }
           }
         },
@@ -2706,6 +2712,12 @@
                 "name": "stagger"
               },
               "optional": true
+            },
+            "sharedKey": {
+              "rule": {
+                "kind": "key"
+              },
+              "optional": true
             }
           }
         },
@@ -2908,6 +2920,12 @@
                 "name": "stagger"
               },
               "optional": true
+            },
+            "sharedKey": {
+              "rule": {
+                "kind": "key"
+              },
+              "optional": true
             }
           }
         },
@@ -3083,6 +3101,12 @@
                 "kind": "number",
                 "integer": true,
                 "min": 1
+              },
+              "optional": true
+            },
+            "sharedKey": {
+              "rule": {
+                "kind": "key"
               },
               "optional": true
             }
@@ -3281,6 +3305,12 @@
                 ]
               },
               "optional": false
+            },
+            "sharedKey": {
+              "rule": {
+                "kind": "key"
+              },
+              "optional": true
             }
           }
         },
@@ -3471,6 +3501,12 @@
               "rule": {
                 "kind": "ref",
                 "name": "pagerDp"
+              },
+              "optional": true
+            },
+            "sharedKey": {
+              "rule": {
+                "kind": "key"
               },
               "optional": true
             }
@@ -3676,6 +3712,12 @@
                 "name": "linkify"
               },
               "optional": true
+            },
+            "sharedKey": {
+              "rule": {
+                "kind": "key"
+              },
+              "optional": true
             }
           },
           "exactlyOne": ["text", "spans"]
@@ -3874,6 +3916,12 @@
                 "name": "zoomable"
               },
               "optional": true
+            },
+            "sharedKey": {
+              "rule": {
+                "kind": "key"
+              },
+              "optional": true
             }
           }
         },
@@ -4064,6 +4112,12 @@
                 "name": "iconVariant"
               },
               "optional": true
+            },
+            "sharedKey": {
+              "rule": {
+                "kind": "key"
+              },
+              "optional": true
             }
           }
         },
@@ -4212,6 +4266,12 @@
               "rule": {
                 "kind": "ref",
                 "name": "safeAreaPadding"
+              },
+              "optional": true
+            },
+            "sharedKey": {
+              "rule": {
+                "kind": "key"
               },
               "optional": true
             }
@@ -4502,6 +4562,12 @@
                 "name": "condition"
               },
               "optional": true
+            },
+            "sharedKey": {
+              "rule": {
+                "kind": "key"
+              },
+              "optional": true
             }
           }
         },
@@ -4688,6 +4754,12 @@
               "rule": {
                 "kind": "ref",
                 "name": "condition"
+              },
+              "optional": true
+            },
+            "sharedKey": {
+              "rule": {
+                "kind": "key"
               },
               "optional": true
             }
@@ -4878,6 +4950,12 @@
                 "name": "condition"
               },
               "optional": true
+            },
+            "sharedKey": {
+              "rule": {
+                "kind": "key"
+              },
+              "optional": true
             }
           }
         },
@@ -5053,6 +5131,12 @@
               "rule": {
                 "kind": "ref",
                 "name": "condition"
+              },
+              "optional": true
+            },
+            "sharedKey": {
+              "rule": {
+                "kind": "key"
               },
               "optional": true
             }
@@ -5250,6 +5334,12 @@
                 "name": "condition"
               },
               "optional": true
+            },
+            "sharedKey": {
+              "rule": {
+                "kind": "key"
+              },
+              "optional": true
             }
           }
         },
@@ -5423,6 +5513,12 @@
                 "kind": "number",
                 "integer": true,
                 "min": 1
+              },
+              "optional": true
+            },
+            "sharedKey": {
+              "rule": {
+                "kind": "key"
               },
               "optional": true
             }
@@ -5613,6 +5709,12 @@
               "rule": {
                 "kind": "ref",
                 "name": "condition"
+              },
+              "optional": true
+            },
+            "sharedKey": {
+              "rule": {
+                "kind": "key"
               },
               "optional": true
             }
@@ -5824,6 +5926,12 @@
                 "name": "condition"
               },
               "optional": true
+            },
+            "sharedKey": {
+              "rule": {
+                "kind": "key"
+              },
+              "optional": true
             }
           }
         },
@@ -5998,6 +6106,12 @@
               "rule": {
                 "kind": "ref",
                 "name": "condition"
+              },
+              "optional": true
+            },
+            "sharedKey": {
+              "rule": {
+                "kind": "key"
               },
               "optional": true
             }
@@ -6195,6 +6309,12 @@
                 "unique": false
               },
               "optional": false
+            },
+            "sharedKey": {
+              "rule": {
+                "kind": "key"
+              },
+              "optional": true
             }
           }
         },
@@ -6364,6 +6484,12 @@
               "rule": {
                 "kind": "ref",
                 "name": "condition"
+              },
+              "optional": true
+            },
+            "sharedKey": {
+              "rule": {
+                "kind": "key"
               },
               "optional": true
             }
@@ -6543,6 +6669,12 @@
                 "name": "condition"
               },
               "optional": true
+            },
+            "sharedKey": {
+              "rule": {
+                "kind": "key"
+              },
+              "optional": true
             }
           }
         },
@@ -6712,6 +6844,12 @@
                 "unique": false
               },
               "optional": false
+            },
+            "sharedKey": {
+              "rule": {
+                "kind": "key"
+              },
+              "optional": true
             }
           }
         },
@@ -6895,6 +7033,12 @@
                 "unique": false
               },
               "optional": true
+            },
+            "sharedKey": {
+              "rule": {
+                "kind": "key"
+              },
+              "optional": true
             }
           }
         },
@@ -7052,6 +7196,12 @@
                 "values": ["horizontal", "vertical"]
               },
               "optional": true
+            },
+            "sharedKey": {
+              "rule": {
+                "kind": "key"
+              },
+              "optional": true
             }
           }
         },
@@ -7206,6 +7356,12 @@
             "text": {
               "rule": {
                 "kind": "string"
+              },
+              "optional": true
+            },
+            "sharedKey": {
+              "rule": {
+                "kind": "key"
               },
               "optional": true
             }
@@ -7376,6 +7532,12 @@
               "rule": {
                 "kind": "number",
                 "integer": false
+              },
+              "optional": true
+            },
+            "sharedKey": {
+              "rule": {
+                "kind": "key"
               },
               "optional": true
             }
@@ -7575,6 +7737,12 @@
                 "name": "node"
               },
               "optional": true
+            },
+            "sharedKey": {
+              "rule": {
+                "kind": "key"
+              },
+              "optional": true
             }
           }
         },
@@ -7743,6 +7911,12 @@
                 "kind": "number",
                 "integer": true,
                 "min": 1
+              },
+              "optional": true
+            },
+            "sharedKey": {
+              "rule": {
+                "kind": "key"
               },
               "optional": true
             }
@@ -7922,6 +8096,12 @@
                 "integer": true,
                 "min": 1,
                 "max": 600000
+              },
+              "optional": true
+            },
+            "sharedKey": {
+              "rule": {
+                "kind": "key"
               },
               "optional": true
             }
@@ -8118,6 +8298,12 @@
                 "name": "condition"
               },
               "optional": true
+            },
+            "sharedKey": {
+              "rule": {
+                "kind": "key"
+              },
+              "optional": true
             }
           }
         },
@@ -8298,6 +8484,12 @@
               "rule": {
                 "kind": "ref",
                 "name": "condition"
+              },
+              "optional": true
+            },
+            "sharedKey": {
+              "rule": {
+                "kind": "key"
               },
               "optional": true
             }
@@ -8501,6 +8693,12 @@
                 "name": "node"
               },
               "optional": false
+            },
+            "sharedKey": {
+              "rule": {
+                "kind": "key"
+              },
+              "optional": true
             }
           }
         },
@@ -8713,6 +8911,12 @@
                 "values": ["none", "dots"]
               },
               "optional": true
+            },
+            "sharedKey": {
+              "rule": {
+                "kind": "key"
+              },
+              "optional": true
             }
           }
         },
@@ -8894,6 +9098,12 @@
                 "kind": "boolean"
               },
               "optional": true
+            },
+            "sharedKey": {
+              "rule": {
+                "kind": "key"
+              },
+              "optional": true
             }
           },
           "binding": true
@@ -9068,6 +9278,12 @@
             "stateKey": {
               "rule": {
                 "kind": "boundKey"
+              },
+              "optional": true
+            },
+            "sharedKey": {
+              "rule": {
+                "kind": "key"
               },
               "optional": true
             }
@@ -9265,6 +9481,12 @@
             "dismissOnSwipe": {
               "rule": {
                 "kind": "boolean"
+              },
+              "optional": true
+            },
+            "sharedKey": {
+              "rule": {
+                "kind": "key"
               },
               "optional": true
             }
@@ -9483,6 +9705,12 @@
                 "min": 1
               },
               "optional": true
+            },
+            "sharedKey": {
+              "rule": {
+                "kind": "key"
+              },
+              "optional": true
             }
           }
         },
@@ -9605,6 +9833,12 @@
                 "kind": "number",
                 "integer": true,
                 "min": 1
+              },
+              "optional": true
+            },
+            "sharedKey": {
+              "rule": {
+                "kind": "key"
               },
               "optional": true
             }
@@ -9798,6 +10032,12 @@
                 "integer": false
               },
               "optional": true
+            },
+            "sharedKey": {
+              "rule": {
+                "kind": "key"
+              },
+              "optional": true
             }
           }
         }
@@ -9880,7 +10120,7 @@
         "motion": {
           "rule": {
             "kind": "enum",
-            "values": ["none", "standard"]
+            "values": ["none", "standard", "reduced"]
           },
           "optional": true
         },

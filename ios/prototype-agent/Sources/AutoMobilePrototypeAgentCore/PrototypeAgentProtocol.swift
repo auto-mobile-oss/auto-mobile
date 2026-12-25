@@ -52,6 +52,8 @@ enum PrototypeAgentProtocol {
         menusCapability,
         stackCapability,
         stackTransitionsCapability,
+        "prototype_reduced_motion_v1",
+        "prototype_shared_element_v1",
         emitContextCapability,
         checksCapability,
         identifierTestTagOnlyCapability,

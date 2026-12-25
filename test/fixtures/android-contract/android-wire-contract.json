@@ -4783,6 +4783,12 @@
         "hasDefault": true
       },
       {
+        "name": "sharedKey",
+        "type": "string",
+        "nullable": true,
+        "hasDefault": true
+      },
+      {
         "name": "transition",
         "type": "object:PrototypeTransition",
         "nullable": true,
@@ -4859,6 +4865,12 @@
       {
         "name": "visibleWhen",
         "type": "object:dev.jasonpearson.automobile.protocol.PrototypeCondition",
+        "nullable": true,
+        "hasDefault": true
+      },
+      {
+        "name": "sharedKey",
+        "type": "string",
         "nullable": true,
         "hasDefault": true
       },
@@ -4951,6 +4963,12 @@
       {
         "name": "visibleWhen",
         "type": "object:dev.jasonpearson.automobile.protocol.PrototypeCondition",
+        "nullable": true,
+        "hasDefault": true
+      },
+      {
+        "name": "sharedKey",
+        "type": "string",
         "nullable": true,
         "hasDefault": true
       },
@@ -5097,6 +5115,12 @@
         "hasDefault": true
       },
       {
+        "name": "sharedKey",
+        "type": "string",
+        "nullable": true,
+        "hasDefault": true
+      },
+      {
         "name": "transition",
         "type": "object:PrototypeTransition",
         "nullable": true,
@@ -5185,6 +5209,12 @@
       {
         "name": "visibleWhen",
         "type": "object:dev.jasonpearson.automobile.protocol.PrototypeCondition",
+        "nullable": true,
+        "hasDefault": true
+      },
+      {
+        "name": "sharedKey",
+        "type": "string",
         "nullable": true,
         "hasDefault": true
       },
@@ -5307,6 +5337,12 @@
         "hasDefault": true
       },
       {
+        "name": "sharedKey",
+        "type": "string",
+        "nullable": true,
+        "hasDefault": true
+      },
+      {
         "name": "transition",
         "type": "object:PrototypeTransition",
         "nullable": true,
@@ -5389,6 +5425,12 @@
       {
         "name": "visibleWhen",
         "type": "object:dev.jasonpearson.automobile.protocol.PrototypeCondition",
+        "nullable": true,
+        "hasDefault": true
+      },
+      {
+        "name": "sharedKey",
+        "type": "string",
         "nullable": true,
         "hasDefault": true
       },
@@ -5497,6 +5539,12 @@
         "hasDefault": true
       },
       {
+        "name": "sharedKey",
+        "type": "string",
+        "nullable": true,
+        "hasDefault": true
+      },
+      {
         "name": "transition",
         "type": "object:PrototypeTransition",
         "nullable": true,
@@ -5601,6 +5649,12 @@
         "hasDefault": true
       },
       {
+        "name": "sharedKey",
+        "type": "string",
+        "nullable": true,
+        "hasDefault": true
+      },
+      {
         "name": "transition",
         "type": "object:PrototypeTransition",
         "nullable": true,
@@ -5701,6 +5755,12 @@
       {
         "name": "visibleWhen",
         "type": "object:dev.jasonpearson.automobile.protocol.PrototypeCondition",
+        "nullable": true,
+        "hasDefault": true
+      },
+      {
+        "name": "sharedKey",
+        "type": "string",
         "nullable": true,
         "hasDefault": true
       },
@@ -5815,6 +5875,12 @@
         "hasDefault": true
       },
       {
+        "name": "sharedKey",
+        "type": "string",
+        "nullable": true,
+        "hasDefault": true
+      },
+      {
         "name": "transition",
         "type": "object:PrototypeTransition",
         "nullable": true,
@@ -5903,6 +5969,12 @@
       {
         "name": "visibleWhen",
         "type": "object:dev.jasonpearson.automobile.protocol.PrototypeCondition",
+        "nullable": true,
+        "hasDefault": true
+      },
+      {
+        "name": "sharedKey",
+        "type": "string",
         "nullable": true,
         "hasDefault": true
       },
@@ -8501,6 +8573,12 @@
         "hasDefault": true
       },
       {
+        "name": "sharedKey",
+        "type": "string",
+        "nullable": true,
+        "hasDefault": true
+      },
+      {
         "name": "transition",
         "type": "object:PrototypeTransition",
         "nullable": true,
@@ -8613,6 +8691,12 @@
       {
         "name": "visibleWhen",
         "type": "object:dev.jasonpearson.automobile.protocol.PrototypeCondition",
+        "nullable": true,
+        "hasDefault": true
+      },
+      {
+        "name": "sharedKey",
+        "type": "string",
         "nullable": true,
         "hasDefault": true
       },
@@ -8743,6 +8827,12 @@
         "hasDefault": true
       },
       {
+        "name": "sharedKey",
+        "type": "string",
+        "nullable": true,
+        "hasDefault": true
+      },
+      {
         "name": "transition",
         "type": "object:PrototypeTransition",
         "nullable": true,
@@ -8855,6 +8945,12 @@
         "hasDefault": true
       },
       {
+        "name": "sharedKey",
+        "type": "string",
+        "nullable": true,
+        "hasDefault": true
+      },
+      {
         "name": "transition",
         "type": "object:PrototypeTransition",
         "nullable": true,
@@ -8951,6 +9047,12 @@
       {
         "name": "visibleWhen",
         "type": "object:dev.jasonpearson.automobile.protocol.PrototypeCondition",
+        "nullable": true,
+        "hasDefault": true
+      },
+      {
+        "name": "sharedKey",
+        "type": "string",
         "nullable": true,
         "hasDefault": true
       },
@@ -9059,6 +9161,12 @@
         "hasDefault": true
       },
       {
+        "name": "sharedKey",
+        "type": "string",
+        "nullable": true,
+        "hasDefault": true
+      },
+      {
         "name": "transition",
         "type": "object:PrototypeTransition",
         "nullable": true,
@@ -9141,6 +9249,12 @@
       {
         "name": "visibleWhen",
         "type": "object:dev.jasonpearson.automobile.protocol.PrototypeCondition",
+        "nullable": true,
+        "hasDefault": true
+      },
+      {
+        "name": "sharedKey",
+        "type": "string",
         "nullable": true,
         "hasDefault": true
       },
@@ -9245,6 +9359,12 @@
       {
         "name": "visibleWhen",
         "type": "object:dev.jasonpearson.automobile.protocol.PrototypeCondition",
+        "nullable": true,
+        "hasDefault": true
+      },
+      {
+        "name": "sharedKey",
+        "type": "string",
         "nullable": true,
         "hasDefault": true
       },
@@ -9369,6 +9489,12 @@
         "hasDefault": true
       },
       {
+        "name": "sharedKey",
+        "type": "string",
+        "nullable": true,
+        "hasDefault": true
+      },
+      {
         "name": "transition",
         "type": "object:PrototypeTransition",
         "nullable": true,
@@ -9479,6 +9605,12 @@
         "hasDefault": true
       },
       {
+        "name": "sharedKey",
+        "type": "string",
+        "nullable": true,
+        "hasDefault": true
+      },
+      {
         "name": "transition",
         "type": "object:PrototypeTransition",
         "nullable": true,
@@ -9561,6 +9693,12 @@
       {
         "name": "visibleWhen",
         "type": "object:dev.jasonpearson.automobile.protocol.PrototypeCondition",
+        "nullable": true,
+        "hasDefault": true
+      },
+      {
+        "name": "sharedKey",
+        "type": "string",
         "nullable": true,
         "hasDefault": true
       },
@@ -9735,6 +9873,12 @@
         "hasDefault": true
       },
       {
+        "name": "sharedKey",
+        "type": "string",
+        "nullable": true,
+        "hasDefault": true
+      },
+      {
         "name": "transition",
         "type": "object:PrototypeTransition",
         "nullable": true,
@@ -9851,6 +9995,12 @@
       {
         "name": "visibleWhen",
         "type": "object:dev.jasonpearson.automobile.protocol.PrototypeCondition",
+        "nullable": true,
+        "hasDefault": true
+      },
+      {
+        "name": "sharedKey",
+        "type": "string",
         "nullable": true,
         "hasDefault": true
       },
@@ -10067,6 +10217,12 @@
         "hasDefault": true
       },
       {
+        "name": "sharedKey",
+        "type": "string",
+        "nullable": true,
+        "hasDefault": true
+      },
+      {
         "name": "transition",
         "type": "object:PrototypeTransition",
         "nullable": true,
@@ -10161,6 +10317,12 @@
       {
         "name": "visibleWhen",
         "type": "object:dev.jasonpearson.automobile.protocol.PrototypeCondition",
+        "nullable": true,
+        "hasDefault": true
+      },
+      {
+        "name": "sharedKey",
+        "type": "string",
         "nullable": true,
         "hasDefault": true
       },
@@ -10301,6 +10463,12 @@
         "hasDefault": true
       },
       {
+        "name": "sharedKey",
+        "type": "string",
+        "nullable": true,
+        "hasDefault": true
+      },
+      {
         "name": "transition",
         "type": "object:PrototypeTransition",
         "nullable": true,
@@ -10423,6 +10591,12 @@
         "hasDefault": true
       },
       {
+        "name": "sharedKey",
+        "type": "string",
+        "nullable": true,
+        "hasDefault": true
+      },
+      {
         "name": "transition",
         "type": "object:PrototypeTransition",
         "nullable": true,
@@ -10505,6 +10679,12 @@
       {
         "name": "visibleWhen",
         "type": "object:dev.jasonpearson.automobile.protocol.PrototypeCondition",
+        "nullable": true,
+        "hasDefault": true
+      },
+      {
+        "name": "sharedKey",
+        "type": "string",
         "nullable": true,
         "hasDefault": true
       },
@@ -10657,6 +10837,12 @@
         "hasDefault": true
       },
       {
+        "name": "sharedKey",
+        "type": "string",
+        "nullable": true,
+        "hasDefault": true
+      },
+      {
         "name": "transition",
         "type": "object:PrototypeTransition",
         "nullable": true,
@@ -10779,6 +10965,12 @@
         "hasDefault": true
       },
       {
+        "name": "sharedKey",
+        "type": "string",
+        "nullable": true,
+        "hasDefault": true
+      },
+      {
         "name": "transition",
         "type": "object:PrototypeTransition",
         "nullable": true,
@@ -10877,6 +11069,12 @@
         "hasDefault": true
       },
       {
+        "name": "sharedKey",
+        "type": "string",
+        "nullable": true,
+        "hasDefault": true
+      },
+      {
         "name": "transition",
         "type": "object:PrototypeTransition",
         "nullable": true,
@@ -10947,6 +11145,12 @@
       {
         "name": "visibleWhen",
         "type": "object:dev.jasonpearson.automobile.protocol.PrototypeCondition",
+        "nullable": true,
+        "hasDefault": true
+      },
+      {
+        "name": "sharedKey",
+        "type": "string",
         "nullable": true,
         "hasDefault": true
       },
@@ -11077,6 +11281,12 @@
         "hasDefault": true
       },
       {
+        "name": "sharedKey",
+        "type": "string",
+        "nullable": true,
+        "hasDefault": true
+      },
+      {
         "name": "transition",
         "type": "object:PrototypeTransition",
         "nullable": true,
@@ -11187,6 +11397,12 @@
         "hasDefault": true
       },
       {
+        "name": "sharedKey",
+        "type": "string",
+        "nullable": true,
+        "hasDefault": true
+      },
+      {
         "name": "transition",
         "type": "object:PrototypeTransition",
         "nullable": true,
@@ -11275,6 +11491,12 @@
       {
         "name": "visibleWhen",
         "type": "object:dev.jasonpearson.automobile.protocol.PrototypeCondition",
+        "nullable": true,
+        "hasDefault": true
+      },
+      {
+        "name": "sharedKey",
+        "type": "string",
         "nullable": true,
         "hasDefault": true
       },
@@ -11461,6 +11683,12 @@
         "hasDefault": true
       },
       {
+        "name": "sharedKey",
+        "type": "string",
+        "nullable": true,
+        "hasDefault": true
+      },
+      {
         "name": "transition",
         "type": "object:PrototypeTransition",
         "nullable": true,
@@ -11575,6 +11803,12 @@
       {
         "name": "visibleWhen",
         "type": "object:dev.jasonpearson.automobile.protocol.PrototypeCondition",
+        "nullable": true,
+        "hasDefault": true
+      },
+      {
+        "name": "sharedKey",
+        "type": "string",
         "nullable": true,
         "hasDefault": true
       },

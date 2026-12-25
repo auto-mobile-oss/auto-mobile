@@ -42,44 +42,73 @@ import dev.jasonpearson.automobile.protocol.PrototypeRowNode
  */
 internal val LocalPrototypeMotion = compositionLocalOf { false }
 
-/**
- * Animation is on unless the spec opts out (`motion: "none"`) or the system animator duration scale
- * is 0 (`settings put global animator_duration_scale 0`), which keeps screenshots settled.
- */
+/** Spatial animations require FULL; fades and colors also run under REDUCED. */
+internal enum class PrototypeMotionProfile {
+  FULL,
+  REDUCED,
+  OFF,
+}
+
+internal val LocalPrototypeMotionProfile = compositionLocalOf { PrototypeMotionProfile.OFF }
+
+internal fun prototypeMotionProfile(
+  motion: String?,
+  animatorScale: Float,
+  transitionScale: Float,
+): PrototypeMotionProfile =
+  when {
+    motion == "none" || animatorScale == 0f || transitionScale == 0f -> PrototypeMotionProfile.OFF
+    motion == "reduced" -> PrototypeMotionProfile.REDUCED
+    else -> PrototypeMotionProfile.FULL
+  }
+
+/** Compatibility for callers that only supply the animator scale. */
 internal fun prototypeMotionEnabled(motion: String?, durationScale: Float): Boolean =
-  motion != "none" && durationScale > 0f
+  prototypeMotionProfile(motion, durationScale, 1f) != PrototypeMotionProfile.OFF
 
 /** Reads the system animator duration scale; 1 (the platform default) when unset. */
 internal fun readAnimatorDurationScale(resolver: ContentResolver): Float =
   Settings.Global.getFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
 
-/**
- * The system animator duration scale as Compose state, kept current while the prototype is shown.
- * Automation commonly sets the scale to 0 after a prototype is already up; observing the setting
- * (rather than reading it once per spec) makes the very next state change instant, so `observe`
- * never captures an in-flight animation.
- */
 @Composable
-internal fun rememberAnimatorDurationScale(resolver: ContentResolver): State<Float> {
-  val scale = remember(resolver) { mutableFloatStateOf(readAnimatorDurationScale(resolver)) }
-  DisposableEffect(resolver) {
+internal fun rememberAnimatorDurationScale(resolver: ContentResolver): State<Float> =
+  rememberPrototypeAnimationScale(resolver, Settings.Global.ANIMATOR_DURATION_SCALE)
+
+@Composable
+internal fun rememberTransitionAnimationScale(resolver: ContentResolver): State<Float> =
+  rememberPrototypeAnimationScale(resolver, Settings.Global.TRANSITION_ANIMATION_SCALE)
+
+/** Observe each setting and close the read/registration race while the root is composed. */
+@Composable
+private fun rememberPrototypeAnimationScale(
+  resolver: ContentResolver,
+  setting: String,
+): State<Float> {
+  val scale =
+    remember(resolver, setting) {
+      mutableFloatStateOf(Settings.Global.getFloat(resolver, setting, 1f))
+    }
+  DisposableEffect(resolver, setting) {
     val observer =
       object : ContentObserver(Handler(Looper.getMainLooper())) {
         override fun onChange(selfChange: Boolean) {
-          scale.floatValue = readAnimatorDurationScale(resolver)
+          scale.floatValue = Settings.Global.getFloat(resolver, setting, 1f)
         }
       }
-    resolver.registerContentObserver(
-      Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE),
-      false,
-      observer,
-    )
-    // A change between the first read and registration has no callback; re-read once.
-    scale.floatValue = readAnimatorDurationScale(resolver)
+    resolver.registerContentObserver(Settings.Global.getUriFor(setting), false, observer)
+    scale.floatValue = Settings.Global.getFloat(resolver, setting, 1f)
     onDispose { resolver.unregisterContentObserver(observer) }
   }
   return scale
 }
+
+/** Explicit none stays instant; reduced spatial transitions crossfade. */
+internal fun prototypeVisibilityTransition(
+  type: String?,
+  profile: PrototypeMotionProfile,
+  shared: Boolean = false,
+): String? =
+  if (profile == PrototypeMotionProfile.REDUCED && (type != "none" || shared)) "fade" else type
 
 /**
  * The x a horizontal slide starts from (enter) or ends at (exit): off the start edge for
@@ -171,7 +200,13 @@ internal fun Modifier.prototypeAnimateSize(enabled: Boolean): Modifier {
 @Composable
 internal fun Modifier.prototypePressScale(source: InteractionSource, scale: Float): Modifier {
   val pressed by source.collectIsPressedAsState()
-  val spec = if (LocalPrototypeMotion.current) spring<Float>() else snap()
+  val spec =
+    if (
+      LocalPrototypeMotion.current &&
+        LocalPrototypeMotionProfile.current == PrototypeMotionProfile.FULL
+    )
+      spring<Float>()
+    else snap()
   val target = if (pressed) scale else 1f
   val current by animateFloatAsState(target, spec, label = "prototypePressScale")
   ReportPrototypeMotion { current != target }
