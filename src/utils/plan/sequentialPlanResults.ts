@@ -54,6 +54,19 @@ export function recordSequentialStep(options: {
   if (result.status === "completed") {
     records.toolResults.add(stepIndex, step.tool, result.toolPayload);
   }
+  if (result.status === "skipped" && result.condition !== undefined) {
+    // A `when:` block whose condition did not hold: skipped by design, not a failure (#18971).
+    const error = result.error ?? "condition not met";
+    logger.info(`[PLAN_STEP_${stepNumber}] skipped ${step.tool}: ${error}`);
+    records.skippedSteps.push({ stepIndex, tool: step.tool, error, condition: result.condition });
+    records.debugSteps.push({
+      step: `Execute step ${stepNumber}: ${step.tool}`,
+      status: "skipped",
+      durationMs,
+      details: result.details,
+    });
+    return;
+  }
   if (result.status === "skipped") {
     const error = result.error ?? "Unknown error";
     logger.warn(
