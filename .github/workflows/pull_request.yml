@@ -9,9 +9,15 @@ on:
     # set does not fire on label changes).
     types: [opened, synchronize, reopened, labeled]
 
+# A `labeled` event for a label no job reads (Dependabot labels a PR a second
+# after opening it) must not cancel the run it lands beside: it waits as the
+# group's single pending run instead (#19161). Jobs are not skipped for it,
+# because a newer skipped check run would stand in for the real result.
+# Keep the list in step with every label a job reads;
+# test/scripts/pullRequestLabelConcurrency.test.ts enforces it.
 concurrency:
   group: pull-request-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event.action != 'labeled' || contains(fromJSON('["automated","documentation","run-android","run-ios","run-ios-sim","run-native","webrtc"]'), github.event.label.name) }}
 
 permissions:
   actions: read
