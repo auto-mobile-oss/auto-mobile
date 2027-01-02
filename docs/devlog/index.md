@@ -16,6 +16,7 @@ regenerates the table below.
 | Date | Kind | Entry |
 | --- | --- | --- |
 | 2026-12-06 | decision | [Quiet observation while a performance trace records](2026-12-06-trace-quiet-observe.md) |
+| 2026-12-06 | decision | [A label no job reads does not cancel the pull request run](2026-12-06-pr-label-events-do-not-cancel.md) |
 | 2026-12-03 | decision | [Hive environment setup lives in a repository script](2026-12-03-hive-environment-setup-script.md) |
 | 2026-12-02 | decision | [Full-mode action responses send only device facts that changed](2026-12-02-full-mode-device-facts.md) |
 | 2026-12-02 | decision | [Action diffs leave out advisory data unless the request asks for it](2026-12-02-action-diff-noise-by-request.md) |

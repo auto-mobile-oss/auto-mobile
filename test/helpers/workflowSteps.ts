@@ -39,7 +39,8 @@ export interface WorkflowPermissions {
 
 export interface WorkflowConcurrency {
   group?: string;
-  "cancel-in-progress"?: boolean;
+  /** A literal, or a `${{ }}` expression evaluated per event. */
+  "cancel-in-progress"?: boolean | string;
 }
 
 /** A job's own configuration, minus its steps. */
