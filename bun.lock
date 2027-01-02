@@ -49,7 +49,7 @@
         "any-base": "1.1.0",
         "await-to-js": "3.0.0",
         "base64-js": "1.5.1",
-        "bmp-ts": "1.2.0",
+        "bmp-ts": "1.2.1",
         "buffer": "6.0.3",
         "debug": "4.4.3",
         "detect-libc": "2.1.2",
@@ -565,7 +565,7 @@
 
     "base64-js": ["base64-js@1.5.1", "", {}, "sha512-AKpaYlHn8t4SVbOHCy+b5+KKgvR4vrsD8vbvrbiQJps7fKDTkjkDry6ji0rUJjC0kzbNePLwzxq8iypo41qeWA=="],
 
-    "bmp-ts": ["bmp-ts@1.2.0", "", {}, "sha512-+4SpFsTOqmFCmfhyDRVp1p9B6TTKmMXalz3HQDI8KZnK5EK0C1HqxLyHcTL/AMivqy0jrd74JLQ1sTbsl4cwIA=="],
+    "bmp-ts": ["bmp-ts@1.2.1", "", {}, "sha512-4A6iJpc7VYA8UJchpQk0JADft4jiNeI95Wx1Ce6eeCqFj1N9ZVTeRVjXotEHutzZE/lL1i3F/j0RkLKSrDKG4Q=="],
 
     "buffer": ["buffer@6.0.3", "", { "dependencies": { "base64-js": "^1.3.1", "ieee754": "^1.2.1" } }, "sha512-FTiCpNxtwiZZHEZbcbTIcZjERVICn9yq/pDFkTl95/AxzD1naBctN7YO68riM/gLSDY7sdrMby8hofADYuuqOA=="],
 

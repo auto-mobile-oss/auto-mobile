@@ -182,7 +182,7 @@
     "any-base": "1.1.0",
     "await-to-js": "3.0.0",
     "base64-js": "1.5.1",
-    "bmp-ts": "1.2.0",
+    "bmp-ts": "1.2.1",
     "buffer": "6.0.3",
     "debug": "4.4.3",
     "detect-libc": "2.1.2",
