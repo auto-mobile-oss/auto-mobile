@@ -81,7 +81,7 @@ export class YamlPlanSerializer implements PlanSerializer {
       // Normalize steps - convert 'command' to 'tool' if needed
       let normalizedSteps: PlanStep[];
       try {
-        normalizedSteps = PlanNormalizer.normalizeSteps(steps);
+        normalizedSteps = PlanNormalizer.normalizePlanSteps(steps);
       } catch (stepError) {
         throw new Error(`Step processing failed: ${stepError}`);
       }

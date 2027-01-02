@@ -249,6 +249,7 @@ not_in_nav: |
   /how-it-works/plat/ios/xctestrunner/ci-integration.md
   /using/ui-tests.md
   /using/ui-tests-accessibility.md
+  /using/ui-tests-conditional-steps.md
   /how-it-works/plat/android/junit-runner/index.md
   /protoviewer/privacy.md
   /protoviewer/support.md

@@ -53,6 +53,7 @@ import {
   type StepExecutionResult,
 } from "./PlanStepExecutor";
 import { PlanToolResultsBudget, StepToolResultCollector } from "./stepToolResults";
+import type { StepConditionOutcome } from "./stepConditions";
 
 /**
  * Interface for plan execution
@@ -251,6 +252,8 @@ export class DefaultPlanExecutor<
       skippedSteps: [],
       toolResults: new StepToolResultCollector(),
     };
+    // One outcome per `when:` block per run, shared by the block's steps (#18971).
+    const conditionOutcomes = new Map<number, StepConditionOutcome>();
     try {
       startStep = normalizeSequentialStartStep(plan, startStep);
       if (plan.steps.length === 0) {
@@ -282,6 +285,7 @@ export class DefaultPlanExecutor<
           planStartMs: options.planStartMs,
           captureObserveSteps: executionOptions?.captureObserveSteps,
           logPrefix: `[PLAN_STEP_${i + 1}]`,
+          conditionOutcomes,
         });
         recordSequentialStep({
           records,

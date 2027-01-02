@@ -42,10 +42,10 @@
     },
     "steps": {
       "type": "array",
-      "description": "Ordered list of tool execution steps",
+      "description": "Ordered list of tool execution steps and conditional when blocks",
       "minItems": 1,
       "items": {
-        "$ref": "#/$defs/planStep"
+        "$ref": "#/$defs/planStepOrWhen"
       }
     },
     "mcpVersion": {
@@ -190,6 +190,78 @@
         "y": {
           "type": "number",
           "minimum": 0
+        }
+      }
+    },
+    "planStepOrWhen": {
+      "description": "A tool step, or a when block (an object with a 'when' key) whose nested steps run only when its condition holds.",
+      "if": { "type": "object", "required": ["when"] },
+      "then": { "$ref": "#/$defs/whenBlock" },
+      "else": { "$ref": "#/$defs/planStep" }
+    },
+    "whenBlock": {
+      "type": "object",
+      "required": ["when", "steps"],
+      "additionalProperties": false,
+      "description": "Conditional steps: the condition is checked once, when the block is reached. When it holds, the nested steps run in order; otherwise each is reported as skipped (with the condition named) and the plan continues. Single-device plans only.",
+      "properties": {
+        "when": { "$ref": "#/$defs/stepCondition" },
+        "label": {
+          "type": "string",
+          "description": "Human-readable description of the block"
+        },
+        "steps": {
+          "type": "array",
+          "description": "Steps (or nested when blocks) that run only when the condition holds",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/planStepOrWhen" }
+        }
+      }
+    },
+    "stepCondition": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A when condition: a platform predicate, an element or text check written like a step expectations entry, or both (both must hold). An element or text check observes the screen and waits up to timeoutMs for it to hold.",
+      "anyOf": [{ "required": ["platform"] }, { "required": ["type"] }],
+      "dependencies": {
+        "selector": ["type"],
+        "text": ["type"],
+        "timeoutMs": ["type"]
+      },
+      "properties": {
+        "platform": {
+          "type": "string",
+          "enum": ["android", "ios", "tvos", "visionos", "watchos"],
+          "description": "Holds when the plan runs on this platform"
+        },
+        "type": {
+          "type": "string",
+          "enum": ["elementVisible", "elementAbsent", "textEquals", "textContains"],
+          "description": "Element or text check, as in step expectations"
+        },
+        "selector": {
+          "type": "object",
+          "description": "Element to check; every field given must match the same element",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "properties": {
+            "testTag": { "type": "string", "minLength": 1 },
+            "resourceId": { "type": "string", "minLength": 1 },
+            "elementId": { "type": "string", "minLength": 1 },
+            "text": { "type": "string", "minLength": 1 },
+            "contentDescription": { "type": "string", "minLength": 1 },
+            "className": { "type": "string", "minLength": 1 }
+          }
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Expected displayed text for textEquals and textContains"
+        },
+        "timeoutMs": {
+          "type": "number",
+          "minimum": 0,
+          "description": "How long to wait for the check to hold (default: the observe waitFor default)"
         }
       }
     },

@@ -18,6 +18,8 @@ export type StepExpectationOutcome =
   | { status: "passed"; warnings?: string[] }
   | {
       status: "failed";
+      /** `unmet`: the observation ran and the expectation did not hold; `error`: it could not be checked. */
+      cause: "unmet" | "error";
       error: string;
       /** Merged into the step's `details`: the failing expectation and what its observe saw. */
       details: Record<string, unknown>;
@@ -70,6 +72,7 @@ function failed(
   extra: {
     failureObservation?: FailureObservationSummary;
     waitForTimeout?: Record<string, unknown>;
+    unmet?: boolean;
   } = {},
 ): Extract<StepExpectationOutcome, { status: "failed" }> {
   const { failureObservation, waitForTimeout } = extra;
@@ -82,6 +85,7 @@ function failed(
   });
   return {
     status: "failed",
+    cause: extra.unmet ? "unmet" : "error",
     error,
     details: {
       error,
@@ -124,6 +128,7 @@ async function evaluateOne(
     {
       failureObservation: summarizeObserveResultForFailure(outcome.payload),
       waitForTimeout: waitForTimeoutDiagnostics(outcome.payload),
+      unmet: true,
     },
   );
 }

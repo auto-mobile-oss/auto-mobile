@@ -33,6 +33,11 @@ import {
   type ExpectationObserve,
   type StepExpectationOutcome,
 } from "./StepExpectationEvaluator";
+import {
+  describeStepCondition,
+  evaluateStepCondition,
+  type StepConditionOutcome,
+} from "./stepConditions";
 export { PlanStepError } from "./PlanStepError";
 
 /** Only the registry operations and tool metadata required to execute a step. */
@@ -81,6 +86,11 @@ export interface StepExecutionContext {
   planStartMs?: number;
   logPrefix: string;
   debugLog?: boolean;
+  /**
+   * Outcomes of the `when:` conditions already checked in this run, by block id, so a block's
+   * condition is checked once for all its steps (#18971). Without it, each step checks its own.
+   */
+  conditionOutcomes?: Map<number, StepConditionOutcome>;
 }
 
 /**
@@ -118,6 +128,8 @@ export interface StepExecutionResult {
    * `toolResults` by the caller (#10090). Absent when the tool returned no object payload.
    */
   toolPayload?: unknown;
+  /** Set on a step skipped because its `when:` condition did not hold: the condition (#18971). */
+  condition?: string;
 }
 
 /**
@@ -219,6 +231,28 @@ function skippedAnsweredFailure(
     details: { ...skipped.details, ...(waitForTimeout ? { waitForTimeout } : {}) },
     ...(warnings ? { warnings } : {}),
   };
+}
+
+/**
+ * The result for a step whose `when:` condition did not hold (skipped) or could not be checked
+ * (failed), or undefined when it held (#18971).
+ */
+function conditionGateResult(
+  step: PlanStep,
+  scope: NonNullable<PlanStep["conditions"]>[number],
+  outcome: StepConditionOutcome,
+): StepExecutionResult | undefined {
+  if (outcome.status === "met") {
+    return undefined;
+  }
+  const condition = describeStepCondition(scope.when);
+  const params = redactToolSecrets(step.tool, step.params);
+  if (outcome.status === "unmet") {
+    const error = `\`when\` condition not met (${condition}): ${outcome.reason}`;
+    return { status: "skipped", error, condition, details: { params, error, condition } };
+  }
+  const error = `Could not check the \`when\` condition (${condition}): ${outcome.error}`;
+  return { status: "failed", error, details: { params, error, condition } };
 }
 
 /** Which device/session a failure observation targets and the plan signal that can cancel it. */
@@ -570,6 +604,11 @@ export class DefaultPlanStepExecutor<
       };
     }
 
+    const gated = await this.conditionGate(step, context);
+    if (gated) {
+      return gated;
+    }
+
     try {
       const response = await this.callStepTool(tool, step, context);
       // Sections preserve a failing handler's cancellation diagnostic, then check
@@ -585,6 +624,31 @@ export class DefaultPlanStepExecutor<
     } catch (error) {
       return this.resultFromThrownError(tool, step, context, error);
     }
+  }
+
+  /** Check the step's `when:` conditions, outermost first, reusing outcomes already known. */
+  private async conditionGate(
+    step: PlanStep,
+    context: StepExecutionContext,
+  ): Promise<StepExecutionResult | undefined> {
+    const outcomes = context.conditionOutcomes ?? new Map<number, StepConditionOutcome>();
+    for (const scope of step.conditions ?? []) {
+      const outcome =
+        outcomes.get(scope.id) ??
+        (await evaluateStepCondition(scope.when, {
+          platform: context.platform,
+          observe: this.expectationObserve(step, context),
+        }));
+      outcomes.set(scope.id, outcome);
+      if (!context.targetDevice) {
+        throwIfAborted(context.signal);
+      }
+      const result = conditionGateResult(step, scope, outcome);
+      if (result) {
+        return result;
+      }
+    }
+    return undefined;
   }
 
   private async callStepTool(
